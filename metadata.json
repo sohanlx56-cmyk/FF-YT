@@ -1,0 +1,6 @@
+{
+  "name": "2XESHOP - Premium Gaming Top-Up & Digital Marketplace",
+  "description": "2XESHOP — Bangladesh's premier digital panel, game keys, PC & mobile gaming software marketplace. Instant delivery via bKash, Nagad, and Rocket.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

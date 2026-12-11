@@ -1,0 +1,70 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Represents a customer or administrator account profile in 2XESHOP",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Unique Firebase Authentication UID" },
+        "name": { "type": "string", "description": "Display name of customer" },
+        "email": { "type": "string", "format": "email", "description": "Customer registered email" },
+        "phone": { "type": "string", "description": "Phone number or WhatsApp contact" },
+        "balance": { "type": "number", "description": "Wallet balance in BDT (৳)" },
+        "walletBalance": { "type": "number", "description": "Synced wallet balance in BDT (৳)" },
+        "totalOrders": { "type": "number", "description": "Total completed orders count" },
+        "totalSpent": { "type": "number", "description": "Total amount spent in BDT" },
+        "lastOrderId": { "type": "string", "description": "Last atomic wallet order document ID" },
+        "role": { "type": "string", "enum": ["customer", "admin"], "description": "Access control role" },
+        "isBanned": { "type": "boolean", "description": "Account suspension status" },
+        "createdAt": { "type": "string", "description": "Account registration timestamp" }
+      },
+      "required": ["uid", "email", "balance", "role"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Store purchase order for panel key or digital recharge",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "description": "Customer-facing order number" },
+        "userId": { "type": "string", "description": "UID of placing user" },
+        "gameName": { "type": "string", "description": "Name of game or panel" },
+        "packageName": { "type": "string", "description": "Duration or package title" },
+        "quantity": { "type": "number", "description": "Purchased quantity" },
+        "totalPrice": { "type": "number", "description": "Amount in BDT" },
+        "paymentMethod": { "type": "string", "description": "wallet, bkash, nagad, or upi" },
+        "paymentStatus": { "type": "string", "enum": ["PAID", "VERIFICATION_PENDING", "REJECTED"] },
+        "deliveryStatus": { "type": "string", "enum": ["PENDING", "DELIVERED", "REJECTED", "CANCELLED"] },
+        "orderStatus": { "type": "string", "enum": ["Completed", "Delivered", "Payment Verification", "Pending", "Rejected"] },
+        "digitalCode": { "type": "string", "description": "Delivered secret key" }
+      },
+      "required": ["orderId", "totalPrice", "paymentMethod", "orderStatus"]
+    },
+    "Deposit": {
+      "title": "Deposit",
+      "description": "Wallet deposit request for verification",
+      "type": "object",
+      "properties": {
+        "amount": { "type": "number", "description": "Deposit amount in BDT" },
+        "paymentMethod": { "type": "string", "description": "Gateway used" },
+        "userId": { "type": "string", "description": "UID of customer" },
+        "status": { "type": "string", "enum": ["UNPAID", "VERIFICATION_PENDING", "COMPLETED", "REJECTED"] },
+        "depositScreenshot": { "type": "string", "description": "Storage URL or proof data" }
+      },
+      "required": ["amount", "paymentMethod", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Customer profiles and wallet balance storage"
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Store orders and key delivery history"
+    },
+    "/deposits/{depositId}": {
+      "schema": { "$ref": "#/entities/Deposit" },
+      "description": "Wallet deposit requests and payment screenshots"
+    }
+  }
+}

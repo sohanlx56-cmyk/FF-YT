@@ -1,0 +1,580 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // 2XESHOP TRUSTED SECURITY & AUTHORIZATION HELPERS
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Zero-Trust Admin Check:
+    // Verifies against the authenticated master admin email or an explicitly
+    // stored record in the /admins collection.
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email' in request.auth.token && request.auth.token.email == 'sohan647644@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNum(val) {
+      return val is int || val is float;
+    }
+
+    function isNonNegNum(data, key) {
+      return (key in data) && isNum(data[key]) && data[key] >= 0;
+    }
+
+    function isZeroOrUnset(data, key) {
+      return !(key in data) || data[key] == null || (isNum(data[key]) && data[key] == 0);
+    }
+
+    function leqExistingField(val, data, key) {
+      return (isNum(data.get(key, 0)) && val <= data.get(key, 0)) ||
+        (!isNum(data.get(key, 0)) && val <= 0);
+    }
+
+    function leqDocBalance(val, data) {
+      return leqExistingField(val, data, 'walletBalance') || leqExistingField(val, data, 'balance');
+    }
+
+    function validUserBalanceUpdate(newData, oldData, key) {
+      return (newData.get(key, null) == oldData.get(key, null)) || (
+        isNonNegNum(newData, key) &&
+        leqDocBalance(newData[key], oldData)
+      );
+    }
+
+    function geqExistingNumOrUnset(newData, oldData, key) {
+      return (newData.get(key, null) == oldData.get(key, null)) || (
+        isNonNegNum(newData, key) && (
+          !(key in oldData) ||
+          !isNum(oldData[key]) ||
+          newData[key] >= oldData[key]
+        )
+      );
+    }
+
+    function deductedFromKey(beforeData, afterData, key, price) {
+      return (key in beforeData) &&
+        isNum(beforeData[key]) &&
+        beforeData[key] >= price &&
+        isNonNegNum(afterData, 'walletBalance') &&
+        isNonNegNum(afterData, 'balance') &&
+        afterData['walletBalance'] <= beforeData[key] - price + 0.001 &&
+        afterData['balance'] <= beforeData[key] - price + 0.001;
+    }
+
+    // Enforces that totalOrders increments strictly by +1 inside the transaction
+    function validTotalOrdersAdvance(beforeData, afterData) {
+      return ('totalOrders' in afterData) &&
+        isNum(afterData['totalOrders']) && (
+          (('totalOrders' in beforeData) && isNum(beforeData['totalOrders']) && afterData['totalOrders'] == beforeData['totalOrders'] + 1) ||
+          ((!('totalOrders' in beforeData) || !isNum(beforeData['totalOrders'])) && afterData['totalOrders'] == 1)
+        );
+    }
+
+    // Enforces that totalSpent increases by at least the order price
+    function validTotalSpentAdvance(beforeData, afterData, price) {
+      return ('totalSpent' in afterData) &&
+        isNum(afterData['totalSpent']) && (
+          (('totalSpent' in beforeData) && isNum(beforeData['totalSpent']) && afterData['totalSpent'] >= beforeData['totalSpent'] + price - 0.001) ||
+          ((!('totalSpent' in beforeData) || !isNum(beforeData['totalSpent'])) && afterData['totalSpent'] >= price - 0.001)
+        );
+    }
+
+    // Enforces: user is not banned, balance deducted >= price, counters advance,
+    // and lastOrderId matches the single order being created in this transaction.
+    function checkWalletUserDocs(beforeData, afterData, price, orderId) {
+      return beforeData.get('isBanned', false) != true &&
+        afterData.get('lastOrderId', '') == orderId &&
+        validTotalOrdersAdvance(beforeData, afterData) &&
+        validTotalSpentAdvance(beforeData, afterData, price) &&
+        (
+          deductedFromKey(beforeData, afterData, 'walletBalance', price) ||
+          deductedFromKey(beforeData, afterData, 'balance', price)
+        );
+    }
+
+    function hasValidWalletDeduction(userId, price, orderId) {
+      return isNum(price) &&
+        price > 0 &&
+        checkWalletUserDocs(
+          get(/databases/$(database)/documents/users/$(userId)).data,
+          getAfter(/databases/$(database)/documents/users/$(userId)).data,
+          price,
+          orderId
+        );
+    }
+
+    function isValidWalletOrderDoc(orderData, uid) {
+      return orderData.get('userId', '') == uid &&
+        orderData.get('paymentMethod', '') == 'wallet' &&
+        orderData.get('paymentStatus', '') == 'PAID' &&
+        orderData.get('orderStatus', '') in ['Completed', 'Delivered'];
+    }
+
+    // Default deny catch-all for any unmapped paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // 1. CUSTOMER & ADMIN USER PROFILES (/users/{userId})
+    // =========================================================================
+    // - Customers can read/create/update their own profile document safely.
+    // - Customers can NEVER list all users, inflate balance, change role, or unban themselves.
+    // - Authenticated non-banned customers CAN atomically deduct their own wallet balance during checkout.
+    // - Admins have full read/write permissions across all user profiles.
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if (
+        isOwner(userId) &&
+        incoming().get('uid', userId) == userId &&
+        isZeroOrUnset(incoming(), 'balance') &&
+        isZeroOrUnset(incoming(), 'walletBalance') &&
+        isZeroOrUnset(incoming(), 'totalSpent') &&
+        isZeroOrUnset(incoming(), 'totalOrders') &&
+        incoming().get('isBanned', false) == false &&
+        incoming().get('role', 'customer') == 'customer'
+      ) || isAdmin();
+
+      allow update: if (
+        resource != null &&
+        isOwner(userId) &&
+        existing().get('isBanned', false) != true &&
+        incoming().get('uid', userId) == existing().get('uid', userId) &&
+        incoming().get('role', 'customer') == existing().get('role', 'customer') &&
+        incoming().get('isBanned', false) == existing().get('isBanned', false) &&
+        validUserBalanceUpdate(incoming(), existing(), 'balance') &&
+        validUserBalanceUpdate(incoming(), existing(), 'walletBalance') &&
+        geqExistingNumOrUnset(incoming(), existing(), 'totalSpent') &&
+        geqExistingNumOrUnset(incoming(), existing(), 'totalOrders')
+      ) || isAdmin();
+
+      allow delete: if isAdmin();
+
+      // Customer's personal orders subcollection (/users/{userId}/orders/{orderId})
+      // Wallet orders are coupled directly to the committed /orders/{orderId} document via getAfter.
+      match /orders/{orderId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if (
+          isOwner(userId) &&
+          incoming().get('userId', userId) == userId &&
+          isNum(incoming().get('totalPrice', 0)) &&
+          incoming().get('totalPrice', 0) > 0 &&
+          isNum(incoming().get('quantity', 1)) &&
+          incoming().get('quantity', 1) >= 1 &&
+          (
+            (
+              incoming().get('paymentMethod', '') != 'wallet' &&
+              incoming().get('paymentStatus', '') == 'VERIFICATION_PENDING' &&
+              incoming().get('orderStatus', '') in ['Payment Verification', 'Pending'] &&
+              incoming().get('deliveryStatus', 'PENDING') == 'PENDING' &&
+              (incoming().get('digitalCode', '') == '' || incoming().get('digitalCode', '') == null)
+            ) ||
+            (
+              incoming().get('paymentMethod', '') == 'wallet' &&
+              incoming().get('paymentStatus', '') == 'PAID' &&
+              incoming().get('orderStatus', '') in ['Completed', 'Delivered'] &&
+              incoming().get('deliveryStatus', 'DELIVERED') == 'DELIVERED' &&
+              isValidWalletOrderDoc(getAfter(/databases/$(database)/documents/orders/$(orderId)).data, userId) &&
+              getAfter(/databases/$(database)/documents/orders/$(orderId)).data.get('totalPrice', -1) == incoming().get('totalPrice', 0)
+            )
+          )
+        ) || isAdmin();
+        allow update: if (
+          resource != null &&
+          isOwner(userId) &&
+          existing().get('userId', userId) == userId &&
+          incoming().get('userId', userId) == userId &&
+          incoming().get('totalPrice', 0) == existing().get('totalPrice', 0) &&
+          (
+            (
+              existing().get('paymentStatus', 'VERIFICATION_PENDING') == 'VERIFICATION_PENDING' &&
+              incoming().get('paymentStatus', 'VERIFICATION_PENDING') == 'VERIFICATION_PENDING'
+            ) ||
+            (
+              existing().get('paymentMethod', '') == 'wallet' &&
+              existing().get('paymentStatus', '') == 'PAID' &&
+              incoming().get('paymentStatus', '') == 'PAID' &&
+              (existing().get('digitalCode', '') == '' || existing().get('digitalCode', '') == null) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['digitalCode', 'digitalCodes', 'updatedAt'])
+            )
+          )
+        ) || isAdmin();
+        allow delete: if isAdmin();
+      }
+
+      // Customer's personal deposits subcollection (/users/{userId}/deposits/{depositId})
+      match /deposits/{depositId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if (
+          isOwner(userId) &&
+          incoming().get('userId', userId) == userId &&
+          incoming().get('credited', false) == false &&
+          incoming().get('approved', false) == false &&
+          incoming().get('status', 'VERIFICATION_PENDING') in ['UNPAID', 'VERIFICATION_PENDING']
+        ) || isAdmin();
+        allow update: if (
+          resource != null &&
+          isOwner(userId) &&
+          existing().get('userId', userId) == userId &&
+          incoming().get('userId', userId) == userId &&
+          incoming().get('credited', false) == false &&
+          incoming().get('approved', false) == false &&
+          existing().get('status', 'VERIFICATION_PENDING') in ['UNPAID', 'VERIFICATION_PENDING'] &&
+          incoming().get('status', 'VERIFICATION_PENDING') in ['UNPAID', 'VERIFICATION_PENDING']
+        ) || isAdmin();
+        allow delete: if isAdmin();
+      }
+
+      // Customer's delivered digital keys subcollection (/users/{userId}/keys/{keyId})
+      // Customer can bind HWID once if key is not already bound or blocked by admin
+      match /keys/{keyId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if (
+          isOwner(userId) &&
+          incoming().get('userId', userId) == userId &&
+          incoming().get('status', 'COMPLETED') == 'COMPLETED'
+        ) || isAdmin();
+        allow update: if (
+          resource != null &&
+          isOwner(userId) &&
+          existing().get('hwidStatus', 'UNBOUND') == 'UNBOUND' &&
+          incoming().get('code', '') == existing().get('code', '') &&
+          incoming().get('hwidStatus', 'BOUND') in ['UNBOUND', 'BOUND']
+        ) || isAdmin();
+        allow delete: if isAdmin();
+      }
+    }
+
+    // =========================================================================
+    // 2. STORE ORDERS (/orders/{orderId})
+    // =========================================================================
+    // - `resource == null` check on `allow get` prevents Null Pointer errors when
+    //   an atomic transaction checks `tx.get(orderRef)` before creating a new order!
+    // - Customers CANNOT self-confirm manual payments, double-spend, or read others' orders.
+    // - Admins can read, approve, reject, and manage all orders.
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && (
+        resource == null ||
+        existing().get('userId', '') == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if (
+        isSignedIn() &&
+        incoming().get('userId', '') == request.auth.uid &&
+        isNum(incoming().get('totalPrice', 0)) &&
+        incoming().get('totalPrice', 0) > 0 &&
+        isNum(incoming().get('quantity', 1)) &&
+        incoming().get('quantity', 1) >= 1 &&
+        (
+          (
+            incoming().get('paymentMethod', '') != 'wallet' &&
+            incoming().get('paymentStatus', '') == 'VERIFICATION_PENDING' &&
+            incoming().get('orderStatus', '') in ['Payment Verification', 'Pending'] &&
+            incoming().get('deliveryStatus', 'PENDING') == 'PENDING' &&
+            (incoming().get('digitalCode', '') == '' || incoming().get('digitalCode', '') == null)
+          ) ||
+          (
+            incoming().get('paymentMethod', '') == 'wallet' &&
+            incoming().get('paymentStatus', '') == 'PAID' &&
+            incoming().get('orderStatus', '') in ['Completed', 'Delivered'] &&
+            incoming().get('deliveryStatus', 'DELIVERED') == 'DELIVERED' &&
+            hasValidWalletDeduction(request.auth.uid, incoming().get('totalPrice', 0), orderId)
+          )
+        )
+      ) || isAdmin();
+
+      allow update: if (
+        resource != null &&
+        isSignedIn() &&
+        existing().get('userId', '') == request.auth.uid &&
+        incoming().get('userId', '') == request.auth.uid &&
+        incoming().get('totalPrice', 0) == existing().get('totalPrice', 0) &&
+        (
+          (
+            existing().get('paymentStatus', 'VERIFICATION_PENDING') == 'VERIFICATION_PENDING' &&
+            incoming().get('paymentStatus', 'VERIFICATION_PENDING') == 'VERIFICATION_PENDING'
+          ) ||
+          (
+            existing().get('paymentMethod', '') == 'wallet' &&
+            existing().get('paymentStatus', '') == 'PAID' &&
+            incoming().get('paymentStatus', '') == 'PAID' &&
+            (existing().get('digitalCode', '') == '' || existing().get('digitalCode', '') == null) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['digitalCode', 'digitalCodes', 'updatedAt'])
+          )
+        )
+      ) || isAdmin();
+
+      allow delete: if isAdmin();
+    }
+
+    // =========================================================================
+    // 3. WALLET DEPOSIT REQUESTS (/deposits/{depositId})
+    // =========================================================================
+    // - Authenticated customers can read and submit their own deposit requests.
+    // - Customers can NEVER self-approve (COMPLETED) or access other customers' deposits.
+    // - Only Admins can approve (COMPLETED), reject (REJECTED), or delete deposits.
+    match /deposits/{depositId} {
+      allow get: if isSignedIn() && (
+        resource == null ||
+        existing().get('userId', '') == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if (
+        isSignedIn() &&
+        incoming().get('userId', '') == request.auth.uid &&
+        isNum(incoming().get('amount', 0)) &&
+        incoming().get('amount', 0) > 0 &&
+        incoming().get('credited', false) == false &&
+        incoming().get('approved', false) == false &&
+        incoming().get('status', 'VERIFICATION_PENDING') in ['UNPAID', 'VERIFICATION_PENDING']
+      ) || (
+        isAdmin() &&
+        isNum(incoming().get('amount', 0)) &&
+        incoming().get('amount', 0) > 0
+      );
+
+      allow update: if (
+        resource != null &&
+        isSignedIn() &&
+        existing().get('userId', '') == request.auth.uid &&
+        incoming().get('userId', '') == request.auth.uid &&
+        incoming().get('credited', false) == false &&
+        incoming().get('approved', false) == false &&
+        existing().get('status', 'VERIFICATION_PENDING') in ['UNPAID', 'VERIFICATION_PENDING'] &&
+        incoming().get('status', 'VERIFICATION_PENDING') in ['UNPAID', 'VERIFICATION_PENDING'] &&
+        incoming().get('amount', 0) == existing().get('amount', 0)
+      ) || isAdmin();
+
+      allow delete: if isAdmin();
+    }
+
+    // =========================================================================
+    // 4. DIGITAL LICENSE KEY STOCK INVENTORY (/keys/{keyId} & /keySlots/{slotId})
+    // =========================================================================
+    // - Customers NEVER see secret unsold keys or non-existent/other customers' keys.
+    // - Only DELIVERED keys belonging to the buyer (customerUid == request.auth.uid) can be read by that buyer.
+    // - Atomic wallet transactions transition AVAILABLE -> DELIVERED strictly alongside a PAID wallet order.
+    match /keys/{keyId} {
+      allow get: if (
+        resource != null &&
+        isSignedIn() &&
+        existing().get('status', '') == 'DELIVERED' &&
+        existing().get('customerUid', '') == request.auth.uid
+      ) || isAdmin();
+      allow list: if (
+        isSignedIn() &&
+        resource.data.status == 'DELIVERED' &&
+        resource.data.customerUid == request.auth.uid
+      ) || isAdmin();
+      allow create, delete: if isAdmin();
+      allow update: if (
+        resource != null &&
+        isSignedIn() &&
+        existing().get('status', '') == 'AVAILABLE' &&
+        incoming().get('status', '') == 'DELIVERED' &&
+        incoming().get('customerUid', '') == request.auth.uid &&
+        incoming().get('keyCode', '') == existing().get('keyCode', '') &&
+        incoming().get('gameId', '') == existing().get('gameId', '') &&
+        incoming().get('packageId', '') == existing().get('packageId', '') &&
+        incoming().get('orderDocId', '') is string &&
+        incoming().get('orderDocId', '').size() > 0 &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'customerUid',
+          'customerEmail',
+          'orderId',
+          'orderDocId',
+          'deliveredAt',
+          'expiresAt',
+          'hwidStatus',
+          'hwidLocked'
+        ]) &&
+        isValidWalletOrderDoc(
+          getAfter(/databases/$(database)/documents/orders/$(incoming().get('orderDocId', ''))).data,
+          request.auth.uid
+        )
+      ) || isAdmin();
+    }
+
+    // Non-secret availability index (stores ONLY id/gameId/packageId/duration/status — zero keyCode, zero customer PII)
+    match /keySlots/{slotId} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if (
+        resource != null &&
+        isSignedIn() &&
+        existing().get('status', '') == 'AVAILABLE' &&
+        incoming().get('status', '') == 'DELIVERED' &&
+        incoming().get('claimedByUid', '') == request.auth.uid &&
+        incoming().get('gameId', '') == existing().get('gameId', '') &&
+        incoming().get('packageId', '') == existing().get('packageId', '') &&
+        incoming().get('orderDocId', '') is string &&
+        incoming().get('orderDocId', '').size() > 0 &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'claimedByUid',
+          'orderId',
+          'orderDocId',
+          'deliveredAt'
+        ]) &&
+        isValidWalletOrderDoc(
+          getAfter(/databases/$(database)/documents/orders/$(incoming().get('orderDocId', ''))).data,
+          request.auth.uid
+        )
+      ) || isAdmin();
+    }
+
+    // =========================================================================
+    // 5. PRODUCTS & DIGITAL PANELS CATALOG (/products/{productId})
+    // =========================================================================
+    match /products/{productId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // =========================================================================
+    // 6. SITE SETTINGS & PAYMENT NUMBERS (/site_settings & /settings)
+    // =========================================================================
+    match /site_settings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // =========================================================================
+    // 7. PROMO COUPONS (/coupons/{couponId})
+    // =========================================================================
+    match /coupons/{couponId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // =========================================================================
+    // 8. CUSTOMER REVIEWS & DELIVERY PROOFS (/reviews & /proofs)
+    // =========================================================================
+    match /reviews/{reviewId} {
+      allow get: if resource == null || existing().get('status', 'APPROVED') == 'APPROVED' || isAdmin();
+      allow list: if resource.data.status == 'APPROVED' || isAdmin();
+      allow create: if isSignedIn() && incoming().get('status', 'PENDING') == 'PENDING';
+      allow update, delete: if isAdmin();
+    }
+
+    match /proofs/{proofId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // =========================================================================
+    // 9. CUSTOMER SUPPORT TICKETS (/supportTickets/{ticketId})
+    // =========================================================================
+    match /supportTickets/{ticketId} {
+      allow create: if 'name' in incoming() && incoming().name is string && 'message' in incoming() && incoming().message is string;
+      allow get: if isAdmin() || (
+        isSignedIn() && (
+          resource == null ||
+          ('email' in request.auth.token && existing().get('email', '') == request.auth.token.email)
+        )
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() &&
+        'email' in request.auth.token &&
+        resource.data.email == request.auth.token.email
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    // =========================================================================
+    // 10. ADMIN PRIVILEGES & AUDIT LOGS (/admins & /activityLogs)
+    // =========================================================================
+    match /admins/{adminId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /activityLogs/{logId} {
+      allow read, write: if isAdmin();
+    }
+
+    // =========================================================================
+    // 11. PUBLIC LIVE PURCHASES FEED (/liveFeed/{feedId}) — ZERO PII
+    // =========================================================================
+    match /liveFeed/{feedId} {
+      allow read: if true;
+      allow create: if isSignedIn() && !incoming().keys().hasAny(['customerEmail', 'paymentScreenshot', 'userId', 'customerPhone']);
+      allow update, delete: if isAdmin();
+    }
+
+    // =========================================================================
+    // 12. DYNAMIC CUSTOM PAGES (/customPages/{pageId})
+    // =========================================================================
+    match /customPages/{pageId} {
+      allow get: if resource == null || existing().get('published', true) == true || isAdmin();
+      allow list: if resource.data.published == true || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // =========================================================================
+    // 13. ACCOUNTING EXPENSES, AUTOMATION RULES & BACKUPS (ADMIN ONLY)
+    // =========================================================================
+    match /expenses/{expenseId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /automationRules/{ruleId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /backups/{backupId} {
+      allow read, write: if isAdmin();
+    }
+
+    // =========================================================================
+    // 14. CUSTOMER SUPPORT LIVE CHAT (/liveChats/{chatId})
+    // =========================================================================
+    match /liveChats/{chatId} {
+      allow read, write: if isOwner(chatId) || isAdmin();
+
+      match /messages/{msgId} {
+        allow read, create: if isOwner(chatId) || isAdmin();
+        allow update, delete: if isAdmin();
+      }
+    }
+  }
+}
