@@ -6,15 +6,15 @@
     --font-sans: 'Plus Jakarta Sans', 'Hind Siliguri', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
     --font-bangla: 'Hind Siliguri', 'Plus Jakarta Sans', sans-serif;
-    --theme-bg: #060A15;
-    --theme-surface: #0A101E;
-    --theme-card: #0D1426;
-    --theme-primary: #00F0FF;
-    --theme-secondary: #06B6D4;
-    --theme-accent: #2563EB;
+    --theme-bg: #FFFFFF;
+    --theme-surface: #FFFFFF;
+    --theme-card: #FFFFFF;
+    --theme-primary: #DC2626;
+    --theme-secondary: #10B981;
+    --theme-accent: #E11D48;
     --theme-success: #10B981;
-    --theme-text: #F8FAFC;
-    --theme-border: rgba(26, 37, 66, 0.9);
+    --theme-text: #0F172A;
+    --theme-border: #FECDD3;
   }
 
   body {
@@ -22,10 +22,11 @@
     background-color: var(--theme-bg);
     color: var(--theme-text);
     overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
   }
 
   *:focus-visible {
-    outline: 2px solid #00F0FF;
+    outline: 2px solid #DC2626;
     outline-offset: 2px;
   }
 }
@@ -39,204 +40,301 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Atmospheric Official Gaming Backdrop */
+/* Pure white storefront backdrop */
 .gaming-atmosphere {
-  background-image:
-    radial-gradient(ellipse 80% 42% at 50% -6%, rgba(0, 240, 255, 0.09), transparent 70%),
-    radial-gradient(ellipse 55% 32% at 88% 12%, rgba(37, 99, 235, 0.08), transparent 65%);
+  background-color: #FFFFFF;
 }
 
-/* Subtle Tactical Grid Background */
+/* Subtle clean studio grid (opt-in only) */
 .cyber-grid-bg {
   background-image:
-    radial-gradient(ellipse 80% 42% at 50% -6%, rgba(0, 240, 255, 0.08), transparent 70%),
-    linear-gradient(to right, rgba(0, 240, 255, 0.028) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(37, 99, 235, 0.028) 1px, transparent 1px);
-  background-size: 100% 100%, 40px 40px, 40px 40px;
+    linear-gradient(to right, rgba(220, 38, 38, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(220, 38, 38, 0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
 }
 
-/* Custom sleek scrollbar */
+/* Clean light scrollbar aligned with FF YT crimson accent */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #060A15;
+  background: #FFF5F5;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #17233E;
+  background: #FCA5A5;
   border-radius: 9999px;
-  border: 1px solid rgba(0, 240, 255, 0.25);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #00D8F5;
+  background: #EF4444;
 }
 
-/* Official Gaming & Floating Glassmorphic Surface Cards (Compositor-only transforms + subtle rim glow) */
+/* Crisp elevated white surfaces with soft warm aura */
 .glass-panel {
-  background: rgba(11, 17, 34, 0.74);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(30, 44, 79, 0.85);
-  box-shadow: 0 18px 42px -18px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(254, 205, 211, 0.85);
+  box-shadow: 0 6px 20px -8px rgba(220, 38, 38, 0.12), 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
 .glass-floating {
-  background: rgba(13, 20, 40, 0.78);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(0, 240, 255, 0.16);
-  box-shadow: 0 22px 48px -20px rgba(0, 0, 0, 0.9), 0 0 28px rgba(0, 240, 255, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-}
-
-.cyber-card {
-  background: rgba(11, 17, 34, 0.78);
+  background: rgba(255, 255, 255, 0.98);
   backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(28, 42, 76, 0.9);
-  box-shadow: 0 14px 32px -14px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.24s ease, box-shadow 0.24s ease, background-color 0.24s ease;
+  border: 1px solid rgba(254, 205, 211, 0.9);
+  box-shadow: 0 14px 36px -14px rgba(220, 38, 38, 0.18), 0 2px 8px rgba(15, 23, 42, 0.05);
 }
 
-.cyber-card:hover {
-  background: rgba(14, 22, 44, 0.88);
-  border-color: rgba(0, 240, 255, 0.68);
-  box-shadow: 0 20px 40px -14px rgba(0, 0, 0, 0.92), 0 0 26px rgba(0, 240, 255, 0.16);
-  transform: translateY(-2px);
+.cyber-card,
+.glow-card {
+  background: #FFFFFF;
+  border: 1px solid rgba(254, 205, 211, 0.88);
+  box-shadow:
+    0 10px 28px -12px rgba(220, 38, 38, 0.16),
+    0 2px 8px rgba(15, 23, 42, 0.04);
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s ease,
+    box-shadow 0.22s ease;
 }
 
-/* Interactive Gaming Panel Card Sheen (GPU opacity/transform only) */
+.cyber-card:hover,
+.glow-card:hover {
+  border-color: #EF4444;
+  box-shadow:
+    0 22px 44px -12px rgba(220, 38, 38, 0.32),
+    0 0 0 1.5px rgba(239, 68, 68, 0.28),
+    0 0 28px -4px rgba(244, 63, 94, 0.28);
+  transform: translateY(-4px) scale(1.01);
+}
+
 .gaming-card-interactive {
   position: relative;
-  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.24s ease, box-shadow 0.24s ease, background-color 0.24s ease;
+  will-change: transform;
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s ease,
+    box-shadow 0.22s ease,
+    background-color 0.2s ease,
+    filter 0.2s ease;
 }
 
-.gaming-card-interactive::after {
+.gaming-card-interactive:hover {
+  transform: translateY(-4px) scale(1.012);
+}
+
+.gaming-card-interactive:active {
+  transform: translateY(-1px) scale(0.985);
+}
+
+.cyber-rim-glow {
+  position: relative;
+}
+
+/* Radiant glowing action buttons with live lift + diagonal gloss shimmer */
+.glow-btn-blue,
+.glow-btn-crimson {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #EF4444 0%, #DC2626 48%, #B91C1C 100%);
+  box-shadow:
+    0 10px 26px -5px rgba(220, 38, 38, 0.58),
+    0 0 20px -3px rgba(244, 63, 94, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48);
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s ease,
+    filter 0.2s ease;
+}
+
+.glow-btn-blue:hover:not(:disabled),
+.glow-btn-crimson:hover:not(:disabled) {
+  transform: translateY(-3px) scale(1.018);
+  filter: brightness(1.09);
+  box-shadow:
+    0 16px 34px -4px rgba(220, 38, 38, 0.72),
+    0 0 30px -2px rgba(245, 158, 11, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.62);
+}
+
+.glow-btn-blue:active:not(:disabled),
+.glow-btn-crimson:active:not(:disabled) {
+  transform: translateY(0) scale(0.96);
+  filter: brightness(1.14);
+}
+
+.glow-btn-emerald {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #22C55E 0%, #10B981 52%, #059669 100%);
+  box-shadow:
+    0 10px 26px -5px rgba(16, 185, 129, 0.58),
+    0 0 20px -3px rgba(52, 211, 153, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48);
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s ease,
+    filter 0.2s ease;
+}
+
+.glow-btn-emerald:hover:not(:disabled) {
+  transform: translateY(-3px) scale(1.018);
+  filter: brightness(1.09);
+  box-shadow:
+    0 16px 34px -4px rgba(16, 185, 129, 0.72),
+    0 0 28px rgba(52, 211, 153, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+.glow-btn-emerald:active:not(:disabled) {
+  transform: translateY(0) scale(0.96);
+  filter: brightness(1.14);
+}
+
+.glow-btn-amber {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #FBBF24 0%, #F59E0B 50%, #D97706 100%);
+  box-shadow:
+    0 10px 26px -5px rgba(245, 158, 11, 0.62),
+    0 0 20px -2px rgba(251, 191, 36, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48);
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s ease,
+    filter 0.2s ease;
+}
+
+.glow-btn-amber:hover:not(:disabled) {
+  transform: translateY(-3px) scale(1.018);
+  filter: brightness(1.09);
+}
+
+.glow-btn-blue::after,
+.glow-btn-crimson::after,
+.glow-btn-emerald::after,
+.glow-btn-amber::after,
+.btn-shimmer::after {
   content: '';
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(125deg, rgba(0, 240, 255, 0.09) 0%, transparent 45%, rgba(37, 99, 235, 0.07) 100%);
-  opacity: 0;
-  transition: opacity 0.24s ease;
-  pointer-events: none;
-}
-
-.gaming-card-interactive:hover::after {
-  opacity: 1;
-}
-
-/* 4.5s - 5s Subtle Cyber/Hacker Background Loop Animations (Compositor-only) */
-@keyframes cyberDriftLoop {
-  0% {
-    transform: scale(1.03) translate3d(-0.8%, -0.5%, 0);
-  }
-  100% {
-    transform: scale(1.09) translate3d(0.8%, 0.6%, 0);
-  }
-}
-
-.cyber-drift-loop {
-  animation: cyberDriftLoop 4.8s ease-in-out infinite alternate;
-}
-
-@keyframes cyberCircuitLoop {
-  0% {
-    opacity: 0.22;
-    transform: scale(1.06) translate3d(0.7%, -0.4%, 0);
-  }
-  100% {
-    opacity: 0.44;
-    transform: scale(1.01) translate3d(-0.6%, 0.5%, 0);
-  }
-}
-
-.cyber-circuit-loop {
-  animation: cyberCircuitLoop 4.6s ease-in-out infinite alternate;
-}
-
-@keyframes cyberGlowBreath {
-  0% {
-    opacity: 0.55;
-    transform: translateX(-50%) scale(0.96);
-  }
-  100% {
-    opacity: 0.9;
-    transform: translateX(-50%) scale(1.05);
-  }
-}
-
-.cyber-glow-breath {
-  animation: cyberGlowBreath 4.5s ease-in-out infinite alternate;
-}
-
-@keyframes cyberScanSweep {
-  0% {
-    opacity: 0;
-    transform: translateY(-18vh);
-  }
-  15% {
-    opacity: 0.32;
-  }
-  85% {
-    opacity: 0.24;
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(108vh);
-  }
-}
-
-.cyber-scanline-sweep {
-  position: absolute;
-  left: 0;
-  right: 0;
   top: 0;
-  height: 110px;
+  left: -120%;
+  width: 65%;
+  height: 100%;
   background: linear-gradient(
-    to bottom,
+    115deg,
     transparent 0%,
-    rgba(0, 240, 255, 0.06) 50%,
-    rgba(56, 189, 248, 0.02) 75%,
+    rgba(255, 255, 255, 0.5) 50%,
     transparent 100%
   );
-  will-change: transform, opacity;
-  animation: cyberScanSweep 4.8s linear infinite;
+  transform: skewX(-18deg);
+  pointer-events: none;
+  transition: left 0.52s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Gradient Text Utilities */
+.glow-btn-blue:hover::after,
+.glow-btn-crimson:hover::after,
+.glow-btn-emerald:hover::after,
+.glow-btn-amber:hover::after,
+.btn-shimmer:hover::after {
+  left: 155%;
+}
+
+/* Soft luminous halo helpers */
+.glow-shadow-blue {
+  box-shadow: 0 10px 30px -5px rgba(220, 38, 38, 0.42), 0 0 22px -4px rgba(244, 63, 94, 0.38);
+}
+
+.glow-shadow-emerald {
+  box-shadow: 0 10px 30px -5px rgba(16, 185, 129, 0.48), 0 0 24px -4px rgba(52, 211, 153, 0.45);
+}
+
+.glow-ring-emerald {
+  box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.58);
+  animation: pulseRingEmerald 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes pulseRingEmerald {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.42), 0 0 12px rgba(16, 185, 129, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(16, 185, 129, 0), 0 0 16px rgba(16, 185, 129, 0.35);
+  }
+}
+
+/* Animated luminous gradient bar matching FF YT crimson / gold / ruby emblem */
+@keyframes gradientFlow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.glow-top-bar {
+  background: linear-gradient(90deg, #DC2626, #F59E0B, #E11D48, #991B1B, #DC2626);
+  background-size: 300% 100%;
+  animation: gradientFlow 6s ease infinite;
+}
+
+/* Ambient floating orbs behind bright storefront */
+@keyframes auraDriftSlow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -16px, 0) scale(1.06);
+  }
+}
+
+@keyframes auraDriftAlt {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-20px, 14px, 0) scale(1.08);
+  }
+}
+
+.animate-aura-slow {
+  animation: auraDriftSlow 11s ease-in-out infinite;
+}
+
+.animate-aura-alt {
+  animation: auraDriftAlt 13s ease-in-out infinite;
+}
+
+/* Gradient text helpers tuned for crisp pure white backgrounds */
 .text-gradient-cyan {
-  background: linear-gradient(135deg, #00F0FF 0%, #38BDF8 100%);
+  background: linear-gradient(135deg, #DC2626 0%, #E11D48 55%, #F59E0B 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
 .text-gradient-purple {
-  background: linear-gradient(135deg, #38BDF8 0%, #818CF8 100%);
+  background: linear-gradient(135deg, #B91C1C 0%, #DC2626 60%, #F59E0B 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
 .text-gradient-gold {
-  background: linear-gradient(135deg, #FDE047 0%, #F59E0B 100%);
+  background: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
 .text-gradient-emerald {
-  background: linear-gradient(135deg, #34D399 0%, #10B981 100%);
+  background: linear-gradient(135deg, #10B981 0%, #059669 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
-/* Smooth GPU Reveal Entrance, Tab Transitions & Tactile Micro-Interactions */
+/* Smooth GPU Reveal Entrance & Tab Transitions */
 @keyframes gamingFadeUp {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -245,13 +343,13 @@
 }
 
 .animate-gaming-enter {
-  animation: gamingFadeUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: gamingFadeUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes modalPopIn {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.975);
+    transform: translateY(8px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -260,7 +358,7 @@
 }
 
 .animate-modal-pop {
-  animation: modalPopIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: modalPopIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes tabFadeSlide {
@@ -275,30 +373,24 @@
 }
 
 .animate-tab-panel {
-  animation: tabFadeSlide 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: tabFadeSlide 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .btn-tactile {
-  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.2s ease,
+    filter 0.2s ease;
+}
+
+.btn-tactile:hover:not(:disabled) {
+  transform: translateY(-2px);
 }
 
 .btn-tactile:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-.cyber-rim-glow {
-  position: relative;
-}
-
-.cyber-rim-glow::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 8%;
-  right: 8%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.7), rgba(56, 189, 248, 0.5), transparent);
-  pointer-events: none;
+  transform: translateY(0) scale(0.96);
 }
 
 /* Toast Progress Animation */
@@ -342,21 +434,24 @@
   .animate-tab-panel,
   .animate-pulse,
   .animate-bounce,
-  .cyber-drift-loop,
-  .cyber-circuit-loop,
-  .cyber-glow-breath,
-  .cyber-scanline-sweep {
+  .animate-aura-slow,
+  .animate-aura-alt,
+  .glow-top-bar,
+  .glow-ring-emerald {
     animation: none !important;
   }
   .cyber-card,
+  .glow-card,
   .gaming-card-interactive,
-  .gaming-card-interactive::after,
-  .btn-tactile {
+  .btn-tactile,
+  .glow-btn-blue,
+  .glow-btn-crimson,
+  .glow-btn-emerald,
+  .glow-btn-amber {
     transition: none !important;
   }
 }
 
-/* Hide scrollbar for category pills on mobile */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -368,3 +463,52 @@
 .safe-area-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+
+.admin-dark-input:-webkit-autofill,
+.admin-dark-input:-webkit-autofill:hover,
+.admin-dark-input:-webkit-autofill:focus,
+.admin-dark-input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #070a12 inset !important;
+  -webkit-text-fill-color: #f8fafc !important;
+  caret-color: #f8fafc !important;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+/* Dark obsidian high-contrast surfaces strictly scoped to Admin Panel */
+.admin-dark-shell .glass-floating {
+  background: rgba(13, 19, 36, 0.96);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(71, 85, 105, 0.55);
+  box-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(239, 68, 68, 0.08);
+  color: #f1f5f9;
+}
+
+.admin-dark-shell .glass-panel {
+  background: rgba(12, 17, 32, 0.94);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(51, 65, 85, 0.7);
+  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.55);
+  color: #f1f5f9;
+}
+
+.admin-dark-shell .cyber-card,
+.admin-dark-shell .glow-card {
+  background: #0f162a;
+  border: 1px solid rgba(71, 85, 105, 0.55);
+  color: #f1f5f9;
+  box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.6);
+}
+
+.admin-dark-shell .cyber-card:hover,
+.admin-dark-shell .glow-card:hover {
+  border-color: rgba(248, 113, 113, 0.65);
+  box-shadow: 0 16px 36px -12px rgba(220, 38, 38, 0.25);
+}
+
+.admin-dark-shell input:not([type='checkbox']):not([type='radio']):not([type='color']),
+.admin-dark-shell textarea,
+.admin-dark-shell select {
+  color: #f8fafc;
+}
+
+

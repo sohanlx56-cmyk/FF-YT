@@ -14,7 +14,7 @@ function renderInlineSpans(line: string): React.ReactNode[] {
   return tokens.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
-        <strong key={idx} className="font-bold text-white">
+        <strong key={idx} className="font-bold text-slate-900">
           {part.slice(2, -2)}
         </strong>
       );
@@ -23,7 +23,7 @@ function renderInlineSpans(line: string): React.ReactNode[] {
       return (
         <code
           key={idx}
-          className="px-1.5 py-0.5 mx-0.5 rounded bg-[#070B16] border border-cyan-500/30 font-mono text-[0.9em] text-cyan-300"
+          className="px-1.5 py-0.5 mx-0.5 rounded bg-blue-50 border border-blue-200 font-mono text-[0.9em] text-blue-700"
         >
           {part.slice(1, -1)}
         </code>
@@ -56,7 +56,7 @@ export const AiFormattedMessage: React.FC<AiFormattedMessageProps> = ({
           return (
             <p
               key={idx}
-              className="font-extrabold text-[#00F0FF] tracking-wide pt-1 first:pt-0"
+              className="font-extrabold text-blue-700 tracking-wide pt-1 first:pt-0"
             >
               {renderInlineSpans(cleanHeading)}
             </p>
@@ -68,8 +68,8 @@ export const AiFormattedMessage: React.FC<AiFormattedMessageProps> = ({
         if (numberedMatch) {
           return (
             <div key={idx} className="flex items-start gap-2 pl-0.5">
-              <span className="font-mono font-bold text-[#00F0FF] shrink-0">{numberedMatch[1]}</span>
-              <span className="text-slate-200">{renderInlineSpans(numberedMatch[2])}</span>
+              <span className="font-mono font-bold text-blue-600 shrink-0">{numberedMatch[1]}</span>
+              <span className="text-slate-700">{renderInlineSpans(numberedMatch[2])}</span>
             </div>
           );
         }
@@ -79,22 +79,22 @@ export const AiFormattedMessage: React.FC<AiFormattedMessageProps> = ({
         if (bulletMatch) {
           return (
             <div key={idx} className="flex items-start gap-2 pl-0.5">
-              <span className="text-cyan-400 font-black shrink-0">•</span>
-              <span className="text-slate-200">{renderInlineSpans(bulletMatch[2])}</span>
+              <span className="text-blue-600 font-black shrink-0">•</span>
+              <span className="text-slate-700">{renderInlineSpans(bulletMatch[2])}</span>
             </div>
           );
         }
 
         return (
-          <p key={idx} className="text-slate-200">
+          <p key={idx} className="text-slate-700">
             {renderInlineSpans(trimmed)}
           </p>
         );
       })}
 
       {sources && sources.length > 0 && (
-        <div className="pt-2 mt-2 border-t border-slate-700/60 space-y-1.5">
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-cyan-300">
+        <div className="pt-2 mt-2 border-t border-slate-200 space-y-1.5">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-blue-700">
             <Globe className="w-3 h-3" />
             <span>Web Research Sources</span>
           </span>
@@ -105,7 +105,7 @@ export const AiFormattedMessage: React.FC<AiFormattedMessageProps> = ({
                 href={src.uri}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#070B16] hover:bg-cyan-950/60 border border-cyan-500/30 text-[10px] text-cyan-300 hover:text-white transition-colors max-w-full"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-blue-50 border border-blue-200 text-[10px] text-blue-700 hover:text-blue-900 transition-colors max-w-full"
               >
                 <span className="truncate max-w-[160px]">{src.title}</span>
                 <ExternalLink className="w-2.5 h-2.5 shrink-0" />

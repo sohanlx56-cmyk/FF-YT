@@ -22,14 +22,15 @@ export const FirebaseSetupModal: React.FC<FirebaseSetupModalProps> = ({ isOpen, 
 
   if (!isOpen) return null;
 
-  const envSample = `# 2XESHOP Official Firebase Configuration (Project: xeshop-622db)
+  const envSample = `# FF YT SHOP Firebase Configuration (Project: ${firebaseConfig.projectId})
 VITE_FIREBASE_API_KEY="${firebaseConfig.apiKey}"
 VITE_FIREBASE_AUTH_DOMAIN="${firebaseConfig.authDomain}"
 VITE_FIREBASE_PROJECT_ID="${firebaseConfig.projectId}"
 VITE_FIREBASE_STORAGE_BUCKET="${firebaseConfig.storageBucket}"
 VITE_FIREBASE_MESSAGING_SENDER_ID="${firebaseConfig.messagingSenderId}"
 VITE_FIREBASE_APP_ID="${firebaseConfig.appId}"
-VITE_FIREBASE_MEASUREMENT_ID="${firebaseConfig.measurementId}"`;
+VITE_FIREBASE_MEASUREMENT_ID="${firebaseConfig.measurementId || ''}"
+VITE_FIREBASE_DATABASE_ID="${firebaseConfig.firestoreDatabaseId || '(default)'}"`;
 
   const handleCopyEnv = () => {
     navigator.clipboard.writeText(envSample);

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { UserProfile } from '../types';
-import { auth, db, isFirebaseConfigured, googleProvider, logAnalyticsCustomEvent, fetchDocFresh } from '../config/firebase';
+import { auth, db, firebaseConfig, isFirebaseConfigured, googleProvider, logAnalyticsCustomEvent, fetchDocFresh } from '../config/firebase';
 import { 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
@@ -82,7 +82,9 @@ const mapFirebaseAuthError = (err: any): string => {
   const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
 
   if (code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain')) {
-    return `Google/Auth domain "${host}" is not authorized in Firebase Console. Admin: Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains.`;
+    const activeProject = firebaseConfig.projectId || 'unknown';
+    const activeDomain = firebaseConfig.authDomain || 'unknown';
+    return `Google/Auth domain "${host}" is not authorized for Firebase project "${activeProject}" (authDomain: ${activeDomain}). If using a custom domain, add "${host}" under Authentication → Settings → Authorized domains.`;
   }
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
     return 'Google Sign-In window was closed before completing login. Please try again and select your Gmail account.';

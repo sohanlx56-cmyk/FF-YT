@@ -46,7 +46,7 @@ test('getProductStockSummary respects live key counts and detects stock-out clea
   assert.equal(inStock.isOutOfStock, false);
   assert.equal(inStock.totalAvailableKeys, 6);
   assert.equal(inStock.inStockPackageCount, 2);
-  assert.equal(inStock.stockLabel, 'In Stock · 6 Keys');
+  assert.equal(inStock.stockLabel, 'Live Delivery · 2 Plans');
 
   const outOfStock = getProductStockSummary(
     makeProduct({
@@ -57,7 +57,7 @@ test('getProductStockSummary respects live key counts and detects stock-out clea
   );
   assert.equal(outOfStock.isOutOfStock, true);
   assert.equal(outOfStock.totalAvailableKeys, 0);
-  assert.equal(outOfStock.stockLabel, 'Out of Stock');
+  assert.equal(outOfStock.stockLabel, 'Paused');
 });
 
 test('getCategoryCounts computes per-category counts accurately', () => {

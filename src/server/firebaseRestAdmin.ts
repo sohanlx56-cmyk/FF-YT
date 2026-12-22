@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { calculateDepositCredit, isDepositAlreadyCredited, resolveWalletBalance } from '../utils/syncHelpers';
 import { computeExpiresAtFromDuration } from '../utils/hwidHelper';
 import { normalizeDurationStr } from '../utils/pricingAndStock';
@@ -15,11 +17,53 @@ interface CertCache {
   expiresAt: number;
 }
 
+interface AppletFirebaseConfigFile {
+  projectId?: string;
+  firestoreDatabaseId?: string;
+}
+
+function loadAppletFirebaseConfig(): AppletFirebaseConfigFile {
+  try {
+    const raw = fs.readFileSync(path.resolve(process.cwd(), 'firebase-applet-config.json'), 'utf8');
+    return JSON.parse(raw) as AppletFirebaseConfigFile;
+  } catch {
+    return {};
+  }
+}
+
+const appletCfg = loadAppletFirebaseConfig();
 let certCache: CertCache | null = null;
 const GOOGLE_CERTS_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
-const DEFAULT_PROJECT_ID = process.env.VITE_FIREBASE_PROJECT_ID || 'xeshop-622db';
+const MANAGED_FALLBACK_DB_ID = 'ai-studio-2xeshop-cb094c80-be6a-4c88-9fe8-2e7dee43e4fd';
+
+function normalizeFirestoreDatabaseId(raw?: string): string {
+  const val = (raw || '').trim();
+  if (!val) return MANAGED_FALLBACK_DB_ID;
+  if (
+    /^https?:\/\//i.test(val) ||
+    val.includes('/') ||
+    val.includes('firebaseio.com') ||
+    val.includes('firebasedatabase.app')
+  ) {
+    return MANAGED_FALLBACK_DB_ID;
+  }
+  return val;
+}
+
+const DEFAULT_PROJECT_ID = appletCfg.projectId || 'gen-lang-client-0618973245';
+const DEFAULT_DATABASE_ID = normalizeFirestoreDatabaseId(
+  appletCfg.firestoreDatabaseId || process.env.FIRESTORE_DATABASE_ID
+);
 const ADMIN_EMAIL = 'sohan647644@gmail.com';
+
+export function getActiveFirebaseServerInfo() {
+  return {
+    projectId: DEFAULT_PROJECT_ID,
+    usingCustomFirebaseEnv: false,
+    firebaseEnvPartialMismatch: false,
+  };
+}
 
 function base64UrlToBuffer(segment: string): Buffer {
   const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
@@ -81,10 +125,14 @@ export async function verifyFirebaseIdToken(
     throw new Error('Invalid Firebase token issued-at timestamp.');
   }
   if (payload.aud !== expectedProjectId) {
-    throw new Error('Firebase token project audience mismatch.');
+    throw new Error(
+      `Firebase token project audience mismatch (got "${String(payload.aud)}", expected "${expectedProjectId}"). Please sign out and sign in again.`
+    );
   }
   if (payload.iss !== `https://securetoken.google.com/${expectedProjectId}`) {
-    throw new Error('Firebase token issuer mismatch.');
+    throw new Error(
+      `Firebase token issuer mismatch (expected "${expectedProjectId}"). Please sign out and sign in again.`
+    );
   }
   if (typeof payload.sub !== 'string' || !payload.sub) {
     throw new Error('Firebase token subject (uid) missing.');
@@ -261,7 +309,7 @@ async function firestoreGetDoc(
   accessToken: string,
   docPath: string
 ): Promise<{ exists: boolean; data: Record<string, any>; updateTime?: string; name: string }> {
-  const fullName = `projects/${creds.project_id}/databases/(default)/documents/${docPath}`;
+  const fullName = `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/${docPath}`;
   const url = `https://firestore.googleapis.com/v1/${fullName}`;
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` }
@@ -288,7 +336,7 @@ async function firestoreRunQuery(
   collectionId: string,
   filters: Array<{ field: string; value: any }>
 ): Promise<Array<{ id: string; name: string; data: Record<string, any>; updateTime?: string }>> {
-  const baseUrl = `https://firestore.googleapis.com/v1/projects/${creds.project_id}/databases/(default)/documents:runQuery`;
+  const baseUrl = `https://firestore.googleapis.com/v1/projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents:runQuery`;
   const whereClause =
     filters.length === 1
       ? {
@@ -351,7 +399,7 @@ async function firestoreCommitWrites(
   accessToken: string,
   writes: any[]
 ): Promise<void> {
-  const url = `https://firestore.googleapis.com/v1/projects/${creds.project_id}/databases/(default)/documents:commit`;
+  const url = `https://firestore.googleapis.com/v1/projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents:commit`;
   const res = await fetch(url, {
     method: 'POST',
     headers: {
@@ -438,7 +486,7 @@ export async function fulfillDepositViaFirestoreAdmin(params: {
   const writes: any[] = [
     {
       update: {
-        name: `projects/${creds.project_id}/databases/(default)/documents/users/${params.uid}`,
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/users/${params.uid}`,
         fields: encodeFirestoreFields(userPatchFields)
       },
       updateMask: { fieldPaths: Object.keys(userPatchFields) },
@@ -446,7 +494,7 @@ export async function fulfillDepositViaFirestoreAdmin(params: {
     },
     {
       update: {
-        name: `projects/${creds.project_id}/databases/(default)/documents/deposits/${params.depositId}`,
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/deposits/${params.depositId}`,
         fields: encodeFirestoreFields(depFields)
       },
       updateMask: { fieldPaths: Object.keys(depFields) },
@@ -454,7 +502,7 @@ export async function fulfillDepositViaFirestoreAdmin(params: {
     },
     {
       update: {
-        name: `projects/${creds.project_id}/databases/(default)/documents/users/${params.uid}/deposits/${params.depositId}`,
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/users/${params.uid}/deposits/${params.depositId}`,
         fields: encodeFirestoreFields(depFields)
       },
       updateMask: { fieldPaths: Object.keys(depFields) }
@@ -567,7 +615,7 @@ export async function fulfillOrderViaFirestoreAdmin(params: {
   const writes: any[] = [
     {
       update: {
-        name: `projects/${creds.project_id}/databases/(default)/documents/orders/${params.orderDocId}`,
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/orders/${params.orderDocId}`,
         fields: encodeFirestoreFields(orderPatch)
       },
       updateMask: { fieldPaths: Object.keys(orderPatch) },
@@ -575,7 +623,7 @@ export async function fulfillOrderViaFirestoreAdmin(params: {
     },
     {
       update: {
-        name: `projects/${creds.project_id}/databases/(default)/documents/users/${params.uid}/orders/${params.orderDocId}`,
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/users/${params.uid}/orders/${params.orderDocId}`,
         fields: encodeFirestoreFields(orderPatch)
       },
       updateMask: { fieldPaths: Object.keys(orderPatch) }
@@ -603,7 +651,7 @@ export async function fulfillOrderViaFirestoreAdmin(params: {
     };
     writes.push({
       update: {
-        name: `projects/${creds.project_id}/databases/(default)/documents/keys/${k.id}`,
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/keys/${k.id}`,
         fields: encodeFirestoreFields(keyPatch)
       },
       updateMask: { fieldPaths: Object.keys(keyPatch) },
@@ -611,7 +659,7 @@ export async function fulfillOrderViaFirestoreAdmin(params: {
     });
     writes.push({
       update: {
-        name: `projects/${creds.project_id}/databases/(default)/documents/keySlots/${k.id}`,
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/keySlots/${k.id}`,
         fields: encodeFirestoreFields(slotPatch)
       },
       updateMask: { fieldPaths: Object.keys(slotPatch) }
@@ -639,7 +687,7 @@ export async function fulfillOrderViaFirestoreAdmin(params: {
     };
     writes.push({
       update: {
-        name: `projects/${creds.project_id}/databases/(default)/documents/users/${params.uid}/keys/${ukId}`,
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/users/${params.uid}/keys/${ukId}`,
         fields: encodeFirestoreFields(userKeyFields)
       },
       updateMask: { fieldPaths: Object.keys(userKeyFields) }
@@ -649,3 +697,39 @@ export async function fulfillOrderViaFirestoreAdmin(params: {
   await firestoreCommitWrites(creds, accessToken, writes);
   return { fulfilled: true, deliveredKeys: deliveredCodes };
 }
+
+export async function getFirestoreDocAdmin(
+  docPath: string
+): Promise<{ exists: boolean; data: Record<string, any> } | null> {
+  const creds = parseServiceAccount();
+  if (!creds) return null;
+  const accessToken = await getAdminAccessToken(creds);
+  const res = await firestoreGetDoc(creds, accessToken, docPath);
+  return { exists: res.exists, data: res.data };
+}
+
+export async function patchFirestoreDocAdmin(
+  docPath: string,
+  fields: Record<string, any>
+): Promise<boolean> {
+  const creds = parseServiceAccount();
+  if (!creds) return false;
+  const accessToken = await getAdminAccessToken(creds);
+  const cleanFields: Record<string, any> = {};
+  for (const [k, v] of Object.entries(fields)) {
+    if (v !== undefined) cleanFields[k] = v;
+  }
+  const fieldPaths = Object.keys(cleanFields);
+  if (fieldPaths.length === 0) return true;
+  await firestoreCommitWrites(creds, accessToken, [
+    {
+      update: {
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/${docPath}`,
+        fields: encodeFirestoreFields(cleanFields)
+      },
+      updateMask: { fieldPaths }
+    }
+  ]);
+  return true;
+}
+

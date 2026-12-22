@@ -1,15 +1,10 @@
 import React, { useState } from 'react';
 import { useAdmin } from '../../context/AdminContext';
-import { 
-  Send, 
-  Check, 
-  AlertCircle, 
-  Bell, 
-  Sparkles, 
-  ShieldCheck, 
-  HelpCircle,
-  Copy,
-  ExternalLink
+import {
+  Send,
+  Check,
+  AlertCircle,
+  ShieldCheck,
 } from 'lucide-react';
 
 export const AdminTelegramSettings: React.FC = () => {
@@ -65,7 +60,21 @@ export const AdminTelegramSettings: React.FC = () => {
           <span>Telegram Bot Instant Order Alerts</span>
         </h2>
         <p className="text-xs text-slate-400 mt-0.5">
-          Receive real-time push notifications on Telegram whenever a customer submits an order or payment screenshot.
+          Receive real-time push notifications on Telegram whenever a customer submits an order, TrxID, or wallet deposit.
+        </p>
+      </div>
+
+      {/* Admin Login 2FA OTP Server Secret Notice */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-red-950/35 border border-red-500/35 text-xs space-y-2 leading-relaxed">
+        <div className="flex items-center gap-2 font-bold text-amber-300">
+          <ShieldCheck className="w-4 h-4 text-red-400 shrink-0" />
+          <span>Admin Login 2FA OTP (Server-Side Protection)</span>
+        </div>
+        <p className="text-slate-300">
+          For security, Admin Login OTP codes are sent strictly from the server using AI Studio Secrets — never stored in frontend code. Add{' '}
+          <span className="font-mono text-amber-300">TELEGRAM_BOT_TOKEN</span> (from <span className="text-white">@BotFather</span>) and{' '}
+          <span className="font-mono text-amber-300">TELEGRAM_CHAT_ID</span> (from <span className="text-white">@userinfobot</span>) under{' '}
+          <strong className="text-white">Settings → Secrets</strong> to enforce a 6-digit Telegram OTP on every Admin login.
         </p>
       </div>
 
@@ -182,17 +191,17 @@ export const AdminTelegramSettings: React.FC = () => {
             Telegram Alert Preview (Automated):
           </span>
           <pre className="p-3 bg-black/60 border border-slate-800 rounded-xl font-mono text-[11px] text-emerald-400 whitespace-pre-wrap leading-relaxed">
-{`🚨 New 2XESHOP Order! A customer submitted a payment screenshot.
+{`🚨 New FF YT SHOP Order! A customer submitted a Transaction ID for verification.
 
 • Order ID: #6832
-• Customer: LX Sohan (sohan647644@gmail.com)
+• Customer: Demo Customer (customer@example.com)
 • Product: DRIP WIRE - NON ROOT
 • Package/Duration: 1 Hour Key (1 Hour)
 • Amount: ৳14
-• Method: BKASH
+• Method: BKASH (TrxID Verified Queue)
 • Status: Payment Verification
 
-Please open Admin Panel to verify and approve.`}
+Please open Admin Panel to verify TrxID and approve.`}
           </pre>
         </div>
 

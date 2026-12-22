@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, PlayCircle, LayoutGrid, Wallet } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { DEFAULT_SITE_SETTINGS } from '../../data/mockData';
+import { DEFAULT_SITE_SETTINGS } from '../../data/storeDefaults';
 import { VideoGuideModal } from '../modals/VideoGuideModal';
 
 interface HeroSectionProps {
@@ -112,23 +112,22 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   const activeSlide = slides[safeIndex];
 
   return (
-    <section className="pt-2.5 sm:pt-4 pb-1">
+    <section className="pt-3 sm:pt-5 pb-1">
       <div className="max-w-3xl lg:max-w-6xl mx-auto px-3 sm:px-6 lg:px-8">
-        {/* Crisp 16:9 Rounded Graphic Thumbnail Hero Slider with Keyboard Navigation */}
+        {/* Crisp Rounded Light-Theme Banner Slider */}
         <div
           tabIndex={0}
           onKeyDown={(e) => {
             if (e.key === 'ArrowLeft') goPrev();
             if (e.key === 'ArrowRight') goNext();
           }}
-          className="cyber-rim-glow relative w-full aspect-[16/9] lg:aspect-[21/9] rounded-2xl overflow-hidden border border-cyan-400/45 bg-[#050914]/90 backdrop-blur-md shadow-[0_18px_45px_rgba(0,0,0,0.75),0_0_36px_rgba(0,240,255,0.18)] select-none group"
+          className="relative w-full aspect-[16/9] lg:aspect-[21/9] rounded-2xl overflow-hidden border border-rose-200/90 bg-white shadow-[0_18px_46px_-14px_rgba(220,38,38,0.22),0_4px_16px_rgba(15,23,42,0.06)] select-none group"
           onMouseEnter={() => setIsPaused(true)}
           onMouseLeave={() => setIsPaused(false)}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
         >
-          {/* Sliding Track */}
           <div
             className="flex h-full w-full transition-transform duration-500 ease-out"
             style={{ transform: `translateX(-${safeIndex * 100}%)` }}
@@ -139,7 +138,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 type="button"
                 onClick={() => handleSlideClick(slide.linkUrl)}
                 aria-label={slide.title || `Promo Banner ${idx + 1}`}
-                className="w-full h-full shrink-0 block focus:outline-none cursor-pointer bg-[#050914] relative"
+                className="w-full h-full shrink-0 block focus:outline-none cursor-pointer bg-slate-100 relative"
               >
                 <img
                   src={slide.imageUrl}
@@ -149,36 +148,35 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   draggable={false}
                   className="w-full h-full object-cover object-center"
                 />
-                <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#050914]/75 to-transparent pointer-events-none" />
+                <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-slate-900/35 to-transparent pointer-events-none" />
               </button>
             ))}
           </div>
 
-          {/* Left / Right Navigation Arrows */}
           {totalSlides > 1 && (
             <>
               <button
                 type="button"
                 onClick={goPrev}
                 aria-label="Previous slide"
-                className="btn-tactile absolute left-1.5 sm:left-3 top-1/2 -translate-y-1/2 z-10 w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-black/50 hover:bg-black/80 border border-cyan-400/25 text-orange-400 hover:text-white flex items-center justify-center cursor-pointer backdrop-blur-sm"
+                className="btn-tactile absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 z-10 w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white/95 hover:bg-white border border-rose-200 text-slate-700 hover:text-red-600 flex items-center justify-center cursor-pointer shadow-md backdrop-blur-sm"
               >
-                <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.5]" />
+                <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
               </button>
               <button
                 type="button"
                 onClick={goNext}
                 aria-label="Next slide"
-                className="btn-tactile absolute right-1.5 sm:right-3 top-1/2 -translate-y-1/2 z-10 w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-black/50 hover:bg-black/80 border border-cyan-400/25 text-orange-400 hover:text-white flex items-center justify-center cursor-pointer backdrop-blur-sm"
+                className="btn-tactile absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 z-10 w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white/95 hover:bg-white border border-rose-200 text-slate-700 hover:text-red-600 flex items-center justify-center cursor-pointer shadow-md backdrop-blur-sm"
               >
-                <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.5]" />
+                <ChevronRight className="w-5 h-5 stroke-[2.5]" />
               </button>
             </>
           )}
         </div>
 
-        {/* Dots + Compact Quick-Action Launch Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 pb-0.5">
+        {/* Dots + Clean Light Quick-Action Launch Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 pb-1">
           {totalSlides > 1 ? (
             <div className="flex items-center gap-1.5">
               {slides.map((slide, idx) => {
@@ -191,14 +189,14 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     aria-label={`Go to slide ${idx + 1}`}
                     className={`h-2 rounded-full transition-all cursor-pointer ${
                       isActive
-                        ? 'w-6 bg-[#00F0FF] shadow-[0_0_8px_rgba(0,240,255,0.75)]'
-                        : 'w-2 bg-slate-600/80 hover:bg-slate-400'
+                        ? 'w-7 bg-gradient-to-r from-red-600 to-amber-500 shadow-[0_0_12px_rgba(220,38,38,0.5)]'
+                        : 'w-2 bg-rose-200 hover:bg-red-300'
                     }`}
                   />
                 );
               })}
               {activeSlide?.title && (
-                <span className="hidden md:inline text-[11px] text-slate-400 font-medium ml-2 truncate max-w-xs">
+                <span className="hidden md:inline text-[11px] text-slate-600 font-medium ml-2 truncate max-w-xs">
                   {activeSlide.title}
                 </span>
               )}
@@ -207,14 +205,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             <span />
           )}
 
-          {/* Fast Quick-Action Shortcuts */}
           <div className="flex items-center gap-1.5 ml-auto">
             <button
               type="button"
               onClick={() => setIsVideoModalOpen(true)}
-              className="btn-tactile inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0B1224]/80 backdrop-blur-md hover:bg-[#111C38] border border-cyan-500/20 text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
+              className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-700 hover:text-slate-900 shadow-xs cursor-pointer"
             >
-              <PlayCircle className="w-3.5 h-3.5 text-rose-400" />
+              <PlayCircle className="w-3.5 h-3.5 text-rose-500" />
               <span>{language === 'bn' ? 'ভিডিও গাইড' : 'How to Buy'}</span>
             </button>
 
@@ -222,19 +219,19 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               <button
                 type="button"
                 onClick={onAddFunds}
-                className="btn-tactile inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#09202B]/85 backdrop-blur-md hover:bg-[#0C2B3A] border border-cyan-400/45 text-[11px] font-bold text-[#00F0FF] cursor-pointer shadow-[0_0_12px_rgba(0,240,255,0.12)]"
+                className="glow-btn-emerald btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-[11px] font-bold text-white cursor-pointer"
               >
                 <Wallet className="w-3.5 h-3.5" />
-                <span>{language === 'bn' ? 'অ্যাড ফান্ড' : 'Top-Up Wallet'}</span>
+                <span>{language === 'bn' ? 'অ্যাড মানি' : 'Add Money'}</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={onExploreGames}
-              className="btn-tactile hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0B1224]/80 backdrop-blur-md hover:bg-[#111C38] border border-cyan-500/20 text-[11px] font-bold text-slate-200 hover:text-[#00F0FF] cursor-pointer"
+              className="glow-btn-crimson btn-tactile hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-[11px] font-bold text-white cursor-pointer"
             >
-              <LayoutGrid className="w-3.5 h-3.5 text-[#00F0FF]" />
+              <LayoutGrid className="w-3.5 h-3.5" />
               <span>{language === 'bn' ? 'সকল প্যানেল' : 'All Catalog'}</span>
             </button>
           </div>

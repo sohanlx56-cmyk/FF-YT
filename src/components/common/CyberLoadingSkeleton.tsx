@@ -17,7 +17,7 @@ export const CyberLoadingSkeleton: React.FC = () => {
       </div>
 
       <span className="text-[11px] font-mono text-cyan-400 mt-4 tracking-widest uppercase">
-        Loading 2XESHOP Engine...
+        Loading FF YT SHOP...
       </span>
     </div>
   );

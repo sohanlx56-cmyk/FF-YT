@@ -63,8 +63,9 @@ test('buildCustomerSpecialistInstruction enforces panel, payment & privacy bound
     useWebResearch: false,
   });
 
-  assert.match(prompt, /bKash & Nagad/);
-  assert.match(prompt, /UPI \/ Paytm \(INR\) via PayHub/);
+  assert.match(prompt, /bKash, Nagad/);
+  assert.match(prompt, /Hosted Gateway Redirect \(UPI \/ Paytm INR & PayHub\)/);
+  assert.match(prompt, /TrxID/);
   assert.match(prompt, /HWID/);
   assert.match(prompt, /NEVER invent, guess, or reveal secret license keys/);
   assert.match(prompt, /Bengali/);

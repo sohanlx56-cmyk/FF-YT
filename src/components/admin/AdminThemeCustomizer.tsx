@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAdmin } from '../../context/AdminContext';
-import { DEFAULT_SITE_SETTINGS } from '../../data/mockData';
+import { DEFAULT_SITE_SETTINGS } from '../../data/storeDefaults';
 import { ThemeSettings } from '../../types';
 import {
   Palette,
@@ -144,7 +144,7 @@ const GRADIENT_PRESETS = [
 export const AdminThemeCustomizer: React.FC = () => {
   const { siteSettings, updateSiteSettings, resetThemeToDefault } = useAdmin();
 
-  const [brandPrefix, setBrandPrefix] = useState(siteSettings.brandPrefix || '2XE');
+  const [brandPrefix, setBrandPrefix] = useState(siteSettings.brandPrefix || 'FF YT ');
   const [brandHighlight, setBrandHighlight] = useState(siteSettings.brandHighlight || 'SHOP');
   const [brandBadge, setBrandBadge] = useState(siteSettings.brandBadge || 'PRO');
   const [brandTagline, setBrandTagline] = useState(siteSettings.brandTagline || 'PREMIUM GAMING MARKETPLACE');
@@ -163,7 +163,7 @@ export const AdminThemeCustomizer: React.FC = () => {
   }));
 
   useEffect(() => {
-    setBrandPrefix(siteSettings.brandPrefix || '2XE');
+    setBrandPrefix(siteSettings.brandPrefix || 'FF YT ');
     setBrandHighlight(siteSettings.brandHighlight || 'SHOP');
     setBrandBadge(siteSettings.brandBadge || 'PRO');
     setBrandTagline(siteSettings.brandTagline || 'PREMIUM GAMING MARKETPLACE');
@@ -211,7 +211,7 @@ export const AdminThemeCustomizer: React.FC = () => {
   const handleSaveAll = (e: React.FormEvent) => {
     e.preventDefault();
     updateSiteSettings({
-      brandPrefix: brandPrefix.trim() || '2XE',
+      brandPrefix: brandPrefix.trim() ? `${brandPrefix.trim()}${brandPrefix.endsWith(' ') ? ' ' : ''}` : 'FF YT ',
       brandHighlight: brandHighlight.trim() || 'SHOP',
       brandBadge: brandBadge.trim(),
       brandTagline: brandTagline.trim(),

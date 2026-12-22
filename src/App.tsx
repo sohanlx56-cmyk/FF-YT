@@ -27,6 +27,8 @@ import { MarketplacePulseBar } from './components/home/MarketplacePulseBar';
 import { PopularPanelsBanner } from './components/home/PopularPanelsBanner';
 import { CategoryPills } from './components/home/CategoryPills';
 import { FeaturedGames } from './components/home/FeaturedGames';
+import { RecentOrdersLeaderboard } from './components/home/RecentOrdersLeaderboard';
+import { TrustGuaranteeStrip } from './components/home/TrustGuaranteeStrip';
 import { CustomerReviews } from './components/home/CustomerReviews';
 
 // Lazy loaded Page Views
@@ -51,7 +53,7 @@ import { PanelCompareModal } from './components/modals/PanelCompareModal';
 import { PayhubReturnModal } from './components/modals/PayhubReturnModal';
 import { isValidPayhubOrderId } from './utils/payhub';
 
-import { GAMES } from './data/mockData';
+import { GAMES } from './data/storeDefaults';
 import { Game, GameCategory, TopUpPackage, PaymentMethodType } from './types';
 import { Wrench, Megaphone, Sparkles, AlertTriangle, X, GitCompare, ArrowRight, ShieldCheck } from 'lucide-react';
 
@@ -227,21 +229,43 @@ function MainAppContent() {
     paymentMethod: PaymentMethodType;
   } | null>(null);
 
-  // Apply dynamic theme CSS variables + SEO title/meta live whenever siteSettings changes
+  // Apply crisp pure white FF YT SHOP theme tokens (override legacy dark or bluish Firestore background hexes)
   useEffect(() => {
     const theme = siteSettings.theme;
-    if (theme) {
-      const root = document.documentElement.style;
-      root.setProperty('--theme-bg', theme.bgColor || '#080A12');
-      root.setProperty('--theme-surface', theme.surfaceColor || '#0c1020');
-      root.setProperty('--theme-card', theme.cardColor || '#101630');
-      root.setProperty('--theme-primary', theme.primaryColor || '#00f0ff');
-      root.setProperty('--theme-secondary', theme.secondaryColor || '#7000ff');
-      root.setProperty('--theme-accent', theme.accentColor || '#2563eb');
-      root.setProperty('--theme-success', theme.successColor || '#10b981');
-      root.setProperty('--theme-text', theme.textColor || '#f1f5f9');
-      root.setProperty('--theme-border', theme.borderColor || '#1e293b');
-    }
+    const isLegacyBg = (hex?: string) => {
+      if (!hex) return true;
+      const clean = hex.trim().toLowerCase();
+      return (
+        clean.startsWith('#0') ||
+        clean.startsWith('#1') ||
+        clean === '#eef4ff' ||
+        clean === '#f2f6ff' ||
+        clean === '#f4f7fb' ||
+        clean === '#dbeafe' ||
+        clean === '#e0e7ff'
+      );
+    };
+    const isLegacyPrimary = (hex?: string) => {
+      if (!hex) return true;
+      const clean = hex.trim().toLowerCase();
+      return (
+        clean === '#00f0ff' ||
+        clean === '#2563eb' ||
+        clean === '#1d4ed8' ||
+        clean === '#3b82f6' ||
+        clean === '#0ea5e9'
+      );
+    };
+    const root = document.documentElement.style;
+    root.setProperty('--theme-bg', !isLegacyBg(theme?.bgColor) ? theme!.bgColor : '#FFFFFF');
+    root.setProperty('--theme-surface', !isLegacyBg(theme?.surfaceColor) ? theme!.surfaceColor : '#FFFFFF');
+    root.setProperty('--theme-card', !isLegacyBg(theme?.cardColor) ? theme!.cardColor : '#FFFFFF');
+    root.setProperty('--theme-primary', !isLegacyPrimary(theme?.primaryColor) ? theme!.primaryColor : '#DC2626');
+    root.setProperty('--theme-secondary', '#10B981');
+    root.setProperty('--theme-accent', !isLegacyPrimary(theme?.accentColor) ? theme!.accentColor : '#E11D48');
+    root.setProperty('--theme-success', '#10B981');
+    root.setProperty('--theme-text', '#0F172A');
+    root.setProperty('--theme-border', '#FECDD3');
 
     if (siteSettings.seoTitle) {
       document.title = siteSettings.seoTitle;
@@ -319,29 +343,11 @@ function MainAppContent() {
     setIsCheckoutOpen(true);
   };
 
-  // Compute dynamic root wrapper background from theme settings
-  const theme = siteSettings.theme;
+  // Crisp trustworthy light canvas
   const sections = siteSettings.sections;
   const fullBrandName = `${siteSettings.brandPrefix || '2XE'}${siteSettings.brandHighlight || 'SHOP'}`;
-
-  const getBgStyle = (): React.CSSProperties => {
-    if (!theme) return { backgroundColor: '#060A15' };
-    if (theme.bgMode === 'gradient' && theme.bgGradient) {
-      return { background: theme.bgGradient };
-    }
-    if (theme.bgMode === 'image' && theme.bgImageUrl) {
-      const opacity = typeof theme.bgOverlayOpacity === 'number' ? theme.bgOverlayOpacity : 0.84;
-      return {
-        backgroundImage: `linear-gradient(rgba(6,10,21,${opacity}), rgba(6,10,21,${opacity})), url("${theme.bgImageUrl}")`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center',
-      };
-    }
-    return { backgroundColor: theme.bgColor || '#060A15' };
-  };
-
-  const rootBgStyle = getBgStyle();
-  const gridOverlayClass = theme?.showGridBg !== false ? 'cyber-grid-bg' : '';
+  const rootBgStyle: React.CSSProperties = { backgroundColor: '#F4F7FB' };
+  const gridOverlayClass = '';
 
   // 1. ADMIN PANEL ROUTE (/admin)
   if (isAdminPath) {
@@ -369,21 +375,21 @@ function MainAppContent() {
   // 2. MAINTENANCE MODE CHECK (If enabled by admin and user is not admin)
   if (siteSettings?.isMaintenanceMode && user?.role !== 'admin') {
     return (
-      <div style={rootBgStyle} className="relative min-h-screen text-white flex items-center justify-center p-6 text-center">
+      <div style={rootBgStyle} className="relative min-h-screen text-slate-900 flex items-center justify-center p-6 text-center">
         <CyberAmbientBackdrop variant="storefront" />
-        <div className="relative z-10 max-w-md glass-floating rounded-3xl p-8 shadow-2xl">
-          <div className="w-16 h-16 rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/40 flex items-center justify-center mx-auto mb-4 animate-bounce">
+        <div className="relative z-10 max-w-md bg-white border border-slate-200 rounded-3xl p-8 shadow-xl">
+          <div className="w-16 h-16 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center mx-auto mb-4">
             <Wrench className="w-8 h-8" />
           </div>
-          <h1 className="text-2xl font-black text-white mb-2">{fullBrandName} Under Maintenance</h1>
-          <p className="text-xs text-gray-400 mb-6 leading-relaxed">
+          <h1 className="text-2xl font-black text-slate-900 mb-2">{fullBrandName} Under Maintenance</h1>
+          <p className="text-xs text-slate-600 mb-6 leading-relaxed">
             {siteSettings.maintenanceMessage || 'We are currently performing scheduled server upgrades to enhance key delivery speed. We will be back online shortly!'}
           </p>
           <a
             href={siteSettings.telegramChannelUrl || 'https://t.me/official_2xe'}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-block px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-lg transition-colors"
+            className="inline-block px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-colors"
           >
             Join Telegram for Realtime Status
           </a>
@@ -397,15 +403,15 @@ function MainAppContent() {
     return (
       <div
         style={rootBgStyle}
-        className={`relative min-h-screen text-slate-100 flex items-center justify-center p-6 ${gridOverlayClass}`}
+        className={`relative min-h-screen text-slate-900 flex items-center justify-center p-6 ${gridOverlayClass}`}
       >
         <CyberAmbientBackdrop variant="storefront" />
-        <div className="relative z-10 max-w-sm w-full glass-floating rounded-3xl p-7 text-center space-y-4 shadow-2xl">
-          <div className="w-12 h-12 rounded-full border-2 border-cyan-500/30 border-t-cyan-400 animate-spin mx-auto" />
+        <div className="relative z-10 max-w-sm w-full bg-white border border-slate-200 rounded-3xl p-7 text-center space-y-4 shadow-xl">
+          <div className="w-12 h-12 rounded-full border-2 border-blue-200 border-t-blue-600 animate-spin mx-auto" />
           <div className="space-y-1">
-            <h2 className="text-base font-black text-white">Restoring Payment Session...</h2>
-            <p className="text-xs text-slate-400">
-              Preparing server verification for <span className="font-mono text-cyan-300">{pendingPayhubOrderId}</span>.
+            <h2 className="text-base font-black text-slate-900">Restoring Payment Session...</h2>
+            <p className="text-xs text-slate-600">
+              Preparing server verification for <span className="font-mono font-bold text-blue-700">{pendingPayhubOrderId}</span>.
             </p>
           </div>
         </div>
@@ -419,23 +425,23 @@ function MainAppContent() {
     return (
       <div
         style={rootBgStyle}
-        className={`relative min-h-screen text-slate-100 flex flex-col justify-between selection:bg-cyan-500 selection:text-slate-950 ${gridOverlayClass}`}
+        className={`relative min-h-screen text-slate-900 flex flex-col justify-between selection:bg-blue-600 selection:text-white ${gridOverlayClass}`}
       >
         <CyberAmbientBackdrop variant="storefront" />
-        <div className="relative z-10 py-2 px-4 bg-[#070B18]/80 backdrop-blur-md border-b border-cyan-500/15 text-center text-xs text-slate-300 flex items-center justify-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <div className="relative z-10 py-2.5 px-4 bg-white/95 backdrop-blur-md border-b border-slate-200 text-center text-xs font-medium text-slate-700 flex items-center justify-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>
-            {siteSettings.welcomeBannerText || `Welcome to ${fullBrandName} — Bangladesh #1 Digital Panel & Gaming Marketplace`}
+            {siteSettings.welcomeBannerText || `Welcome to ${fullBrandName} — Trusted Digital Panel Marketplace`}
           </span>
         </div>
 
         {pendingPayhubOrderId && (
           <div className="relative z-10 max-w-md mx-auto mt-4 px-4 w-full">
-            <div className="p-3.5 rounded-2xl bg-cyan-950/70 backdrop-blur-md border border-cyan-500/40 text-cyan-200 text-xs flex items-center gap-2.5 shadow-lg">
-              <ShieldCheck className="w-5 h-5 text-cyan-400 shrink-0" />
+            <div className="p-3.5 rounded-2xl bg-blue-50 border border-blue-200 text-blue-900 text-xs flex items-center gap-2.5 shadow-sm">
+              <ShieldCheck className="w-5 h-5 text-blue-600 shrink-0" />
               <span>
                 Sign in to your account to verify and claim UPI / Paytm payment{' '}
-                <strong className="font-mono text-white">{pendingPayhubOrderId}</strong>.
+                <strong className="font-mono text-slate-900">{pendingPayhubOrderId}</strong>.
               </span>
             </div>
           </div>
@@ -459,7 +465,7 @@ function MainAppContent() {
           />
         </div>
 
-        <div className="relative z-10 text-center py-4 text-xs text-slate-400 border-t border-slate-800/60 bg-[#050814]/70 backdrop-blur-md">
+        <div className="relative z-10 text-center py-4 text-xs text-slate-500 border-t border-slate-200 bg-white">
           {siteSettings.copyrightText || `© 2026 ${fullBrandName}. All rights reserved.`}
         </div>
       </div>
@@ -476,7 +482,7 @@ function MainAppContent() {
   return (
     <div
       style={rootBgStyle}
-      className={`relative min-h-screen text-slate-100 flex flex-col selection:bg-cyan-500 selection:text-slate-950 overflow-x-clip ${gridOverlayClass}`}
+      className={`relative min-h-screen text-slate-900 flex flex-col selection:bg-blue-600 selection:text-white overflow-x-clip ${gridOverlayClass}`}
     >
       <CyberAmbientBackdrop variant="storefront" />
 
@@ -506,20 +512,20 @@ function MainAppContent() {
         <div
           className={`px-4 py-2.5 border-b text-xs ${
             broadcast.type === 'warning'
-              ? 'bg-amber-950/90 border-amber-500/40 text-amber-200'
+              ? 'bg-amber-50 border-amber-200 text-amber-900'
               : broadcast.type === 'promo'
-              ? 'bg-gradient-to-r from-purple-950/90 via-indigo-950/90 to-cyan-950/90 border-purple-500/40 text-purple-100'
-              : 'bg-cyan-950/90 border-cyan-500/40 text-cyan-100'
+              ? 'bg-blue-50 border-blue-200 text-blue-900'
+              : 'bg-sky-50 border-sky-200 text-sky-900'
           }`}
         >
           <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               {broadcast.type === 'warning' ? (
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
               ) : broadcast.type === 'promo' ? (
-                <Sparkles className="w-4 h-4 text-purple-400 shrink-0 animate-pulse" />
+                <Sparkles className="w-4 h-4 text-blue-600 shrink-0" />
               ) : (
-                <Megaphone className="w-4 h-4 text-cyan-400 shrink-0" />
+                <Megaphone className="w-4 h-4 text-sky-600 shrink-0" />
               )}
               <div className="truncate">
                 {broadcast.title && <strong className="mr-2 uppercase tracking-wider">{broadcast.title}:</strong>}
@@ -531,7 +537,7 @@ function MainAppContent() {
                 sessionStorage.setItem('2xe_dismissed_broadcast', broadcast.id);
                 setDismissedBroadcastId(broadcast.id);
               }}
-              className="p-1 rounded-lg hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+              className="p-1 rounded-lg hover:bg-black/5 transition-colors shrink-0 cursor-pointer"
               aria-label="Dismiss alert"
             >
               <X className="w-3.5 h-3.5" />
@@ -606,6 +612,12 @@ function MainAppContent() {
                 onClearRecentlyViewed={handleClearRecentlyViewed}
               />
             )}
+
+            {/* Live Recent Orders Leaderboard (replacing discount offers section) */}
+            <RecentOrdersLeaderboard />
+
+            {/* Radiant Trust & Guarantee Strip with Official Payment Logos */}
+            <TrustGuaranteeStrip />
 
             {/* Verified Panel Buyer Reviews & Proofs */}
             {sections?.showReviews !== false && <CustomerReviews />}
@@ -727,15 +739,15 @@ function MainAppContent() {
 
       {/* Compact Floating Compare Pill Bar (when >= 1 panel selected for comparison) */}
       {compareIds.length > 0 && (
-        <div className="fixed bottom-[72px] left-3 md:bottom-6 md:left-5 z-30 flex items-center gap-1.5 sm:gap-2 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-2xl bg-[#0D1426]/95 border border-[#00F0FF]/60 shadow-[0_10px_28px_rgba(0,0,0,0.75)] backdrop-blur-xl animate-gaming-enter">
-          <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-extrabold text-white">
-            <GitCompare className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#00F0FF]" />
+        <div className="fixed bottom-[72px] left-3 md:bottom-6 md:left-5 z-30 flex items-center gap-1.5 sm:gap-2 px-3 py-2 rounded-2xl bg-white border border-blue-200 shadow-lg animate-gaming-enter">
+          <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-extrabold text-slate-900">
+            <GitCompare className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-600" />
             <span>Compare ({compareIds.length}/3)</span>
           </div>
           <button
             type="button"
             onClick={() => setIsCompareModalOpen(true)}
-            className="px-2 py-1 sm:px-2.5 rounded-xl bg-[#00D8F5] hover:bg-[#3CE9FF] text-[#04101E] text-[10px] sm:text-[11px] font-black uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer transition-colors"
+            className="px-2.5 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[10px] sm:text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
           >
             <span>Open</span>
             <ArrowRight className="w-3 h-3" />
@@ -744,7 +756,7 @@ function MainAppContent() {
             type="button"
             onClick={() => setCompareIds([])}
             aria-label="Clear compare list"
-            className="p-1 text-slate-400 hover:text-white rounded-lg cursor-pointer"
+            className="p-1 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -875,7 +887,7 @@ export default function App() {
       <AuthProvider>
         <OrderProvider>
           <AdminProvider>
-            <Toaster richColors position="top-right" theme="dark" closeButton />
+            <Toaster richColors position="top-right" theme="light" closeButton />
             <MainAppContent />
           </AdminProvider>
         </OrderProvider>

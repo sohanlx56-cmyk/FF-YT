@@ -1,7 +1,7 @@
 // server.ts
 import "dotenv/config";
 import express from "express";
-import path2 from "path";
+import path3 from "path";
 import { fileURLToPath } from "url";
 import { createServer as createViteServer } from "vite";
 
@@ -117,6 +117,8 @@ function canCreateOrReopenPayhubOrder(existing, callerUid, requestedAmountFormat
 
 // src/server/firebaseRestAdmin.ts
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 
 // src/utils/syncHelpers.ts
 var resolveWalletBalance = (data) => {
@@ -179,10 +181,38 @@ var normalizeDurationStr = (val) => {
 };
 
 // src/server/firebaseRestAdmin.ts
+function loadAppletFirebaseConfig() {
+  try {
+    const raw = fs.readFileSync(path.resolve(process.cwd(), "firebase-applet-config.json"), "utf8");
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
+}
+var appletCfg = loadAppletFirebaseConfig();
 var certCache = null;
 var GOOGLE_CERTS_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
-var DEFAULT_PROJECT_ID = process.env.VITE_FIREBASE_PROJECT_ID || "xeshop-622db";
+var MANAGED_FALLBACK_DB_ID = "ai-studio-2xeshop-cb094c80-be6a-4c88-9fe8-2e7dee43e4fd";
+function normalizeFirestoreDatabaseId(raw) {
+  const val = (raw || "").trim();
+  if (!val) return MANAGED_FALLBACK_DB_ID;
+  if (/^https?:\/\//i.test(val) || val.includes("/") || val.includes("firebaseio.com") || val.includes("firebasedatabase.app")) {
+    return MANAGED_FALLBACK_DB_ID;
+  }
+  return val;
+}
+var DEFAULT_PROJECT_ID = appletCfg.projectId || "gen-lang-client-0618973245";
+var DEFAULT_DATABASE_ID = normalizeFirestoreDatabaseId(
+  appletCfg.firestoreDatabaseId || process.env.FIRESTORE_DATABASE_ID
+);
 var ADMIN_EMAIL = "sohan647644@gmail.com";
+function getActiveFirebaseServerInfo() {
+  return {
+    projectId: DEFAULT_PROJECT_ID,
+    usingCustomFirebaseEnv: false,
+    firebaseEnvPartialMismatch: false
+  };
+}
 function base64UrlToBuffer(segment) {
   const normalized = segment.replace(/-/g, "+").replace(/_/g, "/");
   const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
@@ -229,10 +259,14 @@ async function verifyFirebaseIdToken(idToken, expectedProjectId = DEFAULT_PROJEC
     throw new Error("Invalid Firebase token issued-at timestamp.");
   }
   if (payload.aud !== expectedProjectId) {
-    throw new Error("Firebase token project audience mismatch.");
+    throw new Error(
+      `Firebase token project audience mismatch (got "${String(payload.aud)}", expected "${expectedProjectId}"). Please sign out and sign in again.`
+    );
   }
   if (payload.iss !== `https://securetoken.google.com/${expectedProjectId}`) {
-    throw new Error("Firebase token issuer mismatch.");
+    throw new Error(
+      `Firebase token issuer mismatch (expected "${expectedProjectId}"). Please sign out and sign in again.`
+    );
   }
   if (typeof payload.sub !== "string" || !payload.sub) {
     throw new Error("Firebase token subject (uid) missing.");
@@ -379,7 +413,7 @@ function decodeFirestoreFields(fields = {}) {
   return out;
 }
 async function firestoreGetDoc(creds, accessToken, docPath) {
-  const fullName = `projects/${creds.project_id}/databases/(default)/documents/${docPath}`;
+  const fullName = `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/${docPath}`;
   const url = `https://firestore.googleapis.com/v1/${fullName}`;
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` }
@@ -400,7 +434,7 @@ async function firestoreGetDoc(creds, accessToken, docPath) {
   };
 }
 async function firestoreRunQuery(creds, accessToken, collectionId, filters) {
-  const baseUrl = `https://firestore.googleapis.com/v1/projects/${creds.project_id}/databases/(default)/documents:runQuery`;
+  const baseUrl = `https://firestore.googleapis.com/v1/projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents:runQuery`;
   const whereClause = filters.length === 1 ? {
     fieldFilter: {
       field: { fieldPath: filters[0].field },
@@ -452,7 +486,7 @@ async function firestoreRunQuery(creds, accessToken, collectionId, filters) {
   return docs;
 }
 async function firestoreCommitWrites(creds, accessToken, writes) {
-  const url = `https://firestore.googleapis.com/v1/projects/${creds.project_id}/databases/(default)/documents:commit`;
+  const url = `https://firestore.googleapis.com/v1/projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents:commit`;
   const res = await fetch(url, {
     method: "POST",
     headers: {
@@ -525,7 +559,7 @@ async function fulfillDepositViaFirestoreAdmin(params) {
   const writes = [
     {
       update: {
-        name: `projects/${creds.project_id}/databases/(default)/documents/users/${params.uid}`,
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/users/${params.uid}`,
         fields: encodeFirestoreFields(userPatchFields)
       },
       updateMask: { fieldPaths: Object.keys(userPatchFields) },
@@ -533,7 +567,7 @@ async function fulfillDepositViaFirestoreAdmin(params) {
     },
     {
       update: {
-        name: `projects/${creds.project_id}/databases/(default)/documents/deposits/${params.depositId}`,
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/deposits/${params.depositId}`,
         fields: encodeFirestoreFields(depFields)
       },
       updateMask: { fieldPaths: Object.keys(depFields) },
@@ -541,7 +575,7 @@ async function fulfillDepositViaFirestoreAdmin(params) {
     },
     {
       update: {
-        name: `projects/${creds.project_id}/databases/(default)/documents/users/${params.uid}/deposits/${params.depositId}`,
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/users/${params.uid}/deposits/${params.depositId}`,
         fields: encodeFirestoreFields(depFields)
       },
       updateMask: { fieldPaths: Object.keys(depFields) }
@@ -618,7 +652,7 @@ async function fulfillOrderViaFirestoreAdmin(params) {
   const writes = [
     {
       update: {
-        name: `projects/${creds.project_id}/databases/(default)/documents/orders/${params.orderDocId}`,
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/orders/${params.orderDocId}`,
         fields: encodeFirestoreFields(orderPatch)
       },
       updateMask: { fieldPaths: Object.keys(orderPatch) },
@@ -626,7 +660,7 @@ async function fulfillOrderViaFirestoreAdmin(params) {
     },
     {
       update: {
-        name: `projects/${creds.project_id}/databases/(default)/documents/users/${params.uid}/orders/${params.orderDocId}`,
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/users/${params.uid}/orders/${params.orderDocId}`,
         fields: encodeFirestoreFields(orderPatch)
       },
       updateMask: { fieldPaths: Object.keys(orderPatch) }
@@ -653,7 +687,7 @@ async function fulfillOrderViaFirestoreAdmin(params) {
     };
     writes.push({
       update: {
-        name: `projects/${creds.project_id}/databases/(default)/documents/keys/${k.id}`,
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/keys/${k.id}`,
         fields: encodeFirestoreFields(keyPatch)
       },
       updateMask: { fieldPaths: Object.keys(keyPatch) },
@@ -661,7 +695,7 @@ async function fulfillOrderViaFirestoreAdmin(params) {
     });
     writes.push({
       update: {
-        name: `projects/${creds.project_id}/databases/(default)/documents/keySlots/${k.id}`,
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/keySlots/${k.id}`,
         fields: encodeFirestoreFields(slotPatch)
       },
       updateMask: { fieldPaths: Object.keys(slotPatch) }
@@ -688,7 +722,7 @@ async function fulfillOrderViaFirestoreAdmin(params) {
     };
     writes.push({
       update: {
-        name: `projects/${creds.project_id}/databases/(default)/documents/users/${params.uid}/keys/${ukId}`,
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/users/${params.uid}/keys/${ukId}`,
         fields: encodeFirestoreFields(userKeyFields)
       },
       updateMask: { fieldPaths: Object.keys(userKeyFields) }
@@ -696,6 +730,34 @@ async function fulfillOrderViaFirestoreAdmin(params) {
   });
   await firestoreCommitWrites(creds, accessToken, writes);
   return { fulfilled: true, deliveredKeys: deliveredCodes };
+}
+async function getFirestoreDocAdmin(docPath) {
+  const creds = parseServiceAccount();
+  if (!creds) return null;
+  const accessToken = await getAdminAccessToken(creds);
+  const res = await firestoreGetDoc(creds, accessToken, docPath);
+  return { exists: res.exists, data: res.data };
+}
+async function patchFirestoreDocAdmin(docPath, fields) {
+  const creds = parseServiceAccount();
+  if (!creds) return false;
+  const accessToken = await getAdminAccessToken(creds);
+  const cleanFields = {};
+  for (const [k, v] of Object.entries(fields)) {
+    if (v !== void 0) cleanFields[k] = v;
+  }
+  const fieldPaths = Object.keys(cleanFields);
+  if (fieldPaths.length === 0) return true;
+  await firestoreCommitWrites(creds, accessToken, [
+    {
+      update: {
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/${docPath}`,
+        fields: encodeFirestoreFields(cleanFields)
+      },
+      updateMask: { fieldPaths }
+    }
+  ]);
+  return true;
 }
 
 // src/server/geminiService.ts
@@ -915,8 +977,8 @@ function buildCustomerSpecialistInstruction(params) {
     "",
     "1. BUYING, PAYMENTS & KEY TROUBLESHOOTING EXPERTISE:",
     '- Wallet Balance: New customer accounts start with \u09F30 balance. Wallet checkout is instant and atomic \u2014 if stock is available for the exact selected duration, the key is delivered immediately in "My Keys / My Codes" and "My Orders". If balance is short, direct them to "Add Funds" with the shortfall.',
-    '- bKash & Nagad Manual QR Payments: Customer pays via bKash/Nagad Send Money or QR, enters exact Transaction ID (TrxID) and sender phone, and submits. Status starts as "Payment Verification" (`VERIFICATION_PENDING`). Admin verifies TrxID and approves -> key delivers or wallet credits automatically. Common issues: wrong/typo TrxID, duplicate TrxID rejection, or pending >15 mins -> tell them to verify TrxID spelling in "My Orders" and open Live Admin Chat / Support Ticket with TrxID + screenshot if delayed.',
-    '- UPI / Paytm (INR) via PayHub: Customer enters an INR amount (supports decimals like 100 or 100.50), completes payment on the PayHub page, and returns to 2XESHOP with `payhub_order_id` for automatic verification and wallet credit / key delivery. If stuck in PENDING, advise clicking "Check Status" and waiting 1\u20132 minutes; if FAILED or EXPIRED, no balance is added and they can retry safely or contact Support with the PayHub Order ID / UTR.',
+    '- bKash, Nagad & Direct UPI (TrxID Verification): Customer copies the store payment number, transfers the exact amount via Send Money / UPI, enters their exact Transaction ID (TrxID / UTR) and optional sender phone, and submits \u2014 no screenshot upload is required. Status starts as "Payment Verification" (`VERIFICATION_PENDING`). Admin verifies TrxID and approves -> key delivers or wallet credits automatically. Common issues: wrong/typo TrxID, duplicate TrxID rejection, or pending >15 mins -> tell them to verify TrxID spelling in "My Orders" and open Live Admin Chat / Support Ticket with their TrxID and Order ID if delayed.',
+    '- Hosted Gateway Redirect (UPI / Paytm INR & PayHub): Clicking Pay creates an order via `/api/payhub/create-order` and redirects the customer to the hosted `payment_url` to choose bKash, Nagad, or UPI and pay; on return via `redirect_url` with `payhub_order_id`, 2XESHOP verifies status automatically via `/api/payhub/check-status` and credits their wallet or delivers their key. If stuck in PENDING, advise clicking "Check Status" and waiting 1\u20132 minutes; if FAILED or EXPIRED, no balance is added and they can retry safely or contact Support with the PayHub Order ID / UTR.',
     '- License Keys & HWID Activation: Keys appear in "My Keys" with one-tap Copy and HWID binding. Duration validity (`1 Hour`, `1 Day`, `7 Days`, `30 Days`) counts down cleanly. Common errors: (a) "HWID Mismatch / Device Locked" (changing PC/emulator instance or Windows reinstall) -> guide them to request an Admin HWID reset in Live Admin Desk Chat; (b) "Expired Key" -> advise checking expiry in My Keys and renewing; (c) "Out of Stock" for one duration -> suggest checking an adjacent duration that shows stock > 0.',
     "",
     "2. DEEP DIGITAL & GAMING PANEL KNOWLEDGE:",
@@ -1098,10 +1160,10 @@ async function generateAdminAssistantReply(params) {
 }
 
 // src/server/payhubService.ts
-import fs from "node:fs";
-import path from "node:path";
-var LEDGER_DIR = path.resolve(process.cwd(), "data");
-var LEDGER_FILE = path.join(LEDGER_DIR, "payhub-ledger.json");
+import fs2 from "node:fs";
+import path2 from "node:path";
+var LEDGER_DIR = path2.resolve(process.cwd(), "data");
+var LEDGER_FILE = path2.join(LEDGER_DIR, "payhub-ledger.json");
 var orderLocks = /* @__PURE__ */ new Map();
 async function withOrderLock(orderId, task) {
   const previous = orderLocks.get(orderId) || Promise.resolve();
@@ -1123,8 +1185,8 @@ async function withOrderLock(orderId, task) {
 }
 function readLedger() {
   try {
-    if (!fs.existsSync(LEDGER_FILE)) return {};
-    const raw = fs.readFileSync(LEDGER_FILE, "utf8");
+    if (!fs2.existsSync(LEDGER_FILE)) return {};
+    const raw = fs2.readFileSync(LEDGER_FILE, "utf8");
     if (!raw.trim()) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === "object" ? parsed : {};
@@ -1134,10 +1196,10 @@ function readLedger() {
 }
 function writeLedger(ledger) {
   try {
-    fs.mkdirSync(LEDGER_DIR, { recursive: true });
+    fs2.mkdirSync(LEDGER_DIR, { recursive: true });
     const tmp = `${LEDGER_FILE}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(ledger, null, 2), "utf8");
-    fs.renameSync(tmp, LEDGER_FILE);
+    fs2.writeFileSync(tmp, JSON.stringify(ledger, null, 2), "utf8");
+    fs2.renameSync(tmp, LEDGER_FILE);
   } catch (err) {
     console.warn("[PayHub Ledger Write Warn]:", err);
   }
@@ -1482,9 +1544,1280 @@ async function checkPayhubOrderStatus(params) {
   });
 }
 
+// src/utils/supplierApiHelpers.ts
+var BLOCKED_HOSTNAMES = /* @__PURE__ */ new Set([
+  "localhost",
+  "localhost.localdomain",
+  "metadata.google.internal",
+  "metadata.goog",
+  "ip6-localhost",
+  "ip6-loopback"
+]);
+function isPrivateOrReservedIpv4(host) {
+  const match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!match) return false;
+  const [a, b, c, d] = match.slice(1).map((n) => Number(n));
+  if ([a, b, c, d].some((oct) => oct < 0 || oct > 255)) return true;
+  if (a === 0) return true;
+  if (a === 10) return true;
+  if (a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a >= 224) return true;
+  return false;
+}
+function isPrivateOrReservedIpv6(host) {
+  const clean = host.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!clean.includes(":")) return false;
+  if (clean === "::" || clean === "::1") return true;
+  if (clean.startsWith("fc") || clean.startsWith("fd")) return true;
+  if (clean.startsWith("fe8") || clean.startsWith("fe9") || clean.startsWith("fea") || clean.startsWith("feb")) {
+    return true;
+  }
+  if (clean.startsWith("::ffff:")) {
+    const mappedV4 = clean.slice("::ffff:".length);
+    return isPrivateOrReservedIpv4(mappedV4);
+  }
+  return false;
+}
+function validateSupplierUrl(rawUrl) {
+  const trimmed = (rawUrl || "").trim();
+  if (!trimmed) {
+    return { valid: false, error: "Supplier API URL is required." };
+  }
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { valid: false, error: "Invalid URL format. Example: https://panel-supplier.com/api/order" };
+  }
+  if (parsed.protocol !== "https:") {
+    return { valid: false, error: "Only secure HTTPS supplier API URLs are allowed." };
+  }
+  if (parsed.username || parsed.password) {
+    return { valid: false, error: "URLs with embedded credentials are not allowed." };
+  }
+  const host = parsed.hostname.toLowerCase().trim();
+  if (!host) {
+    return { valid: false, error: "Supplier API hostname is missing." };
+  }
+  if (BLOCKED_HOSTNAMES.has(host) || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".localhost")) {
+    return { valid: false, error: "Local, internal, or metadata hostnames are blocked for security." };
+  }
+  if (isPrivateOrReservedIpv4(host) || isPrivateOrReservedIpv6(host)) {
+    return { valid: false, error: "Private or reserved IP addresses are blocked for security." };
+  }
+  if (!host.includes(".")) {
+    return { valid: false, error: "Please use a valid public domain name (e.g. https://api.supplier.com)." };
+  }
+  return { valid: true, normalizedUrl: parsed.toString(), hostname: host };
+}
+function extractValueByPath(payload, path4) {
+  if (payload === null || payload === void 0) return void 0;
+  const cleanPath = (path4 || "").trim();
+  if (!cleanPath) return payload;
+  const segments = cleanPath.replace(/\[(\d+)\]/g, ".$1").split(".").map((s) => s.trim()).filter(Boolean);
+  let current = payload;
+  for (const seg of segments) {
+    if (seg === "__proto__" || seg === "constructor" || seg === "prototype") {
+      return void 0;
+    }
+    if (current === null || current === void 0 || typeof current !== "object") {
+      return void 0;
+    }
+    if (!(seg in current)) {
+      return void 0;
+    }
+    current = current[seg];
+  }
+  return current;
+}
+var COMMON_KEY_PATHS = [
+  "key",
+  "license",
+  "license_key",
+  "licenseKey",
+  "code",
+  "keys",
+  "data.key",
+  "data.license",
+  "data.license_key",
+  "data.code",
+  "data.keys",
+  "result.key",
+  "result.keys",
+  "order.key",
+  "order.keys"
+];
+function normalizeKeyList(raw) {
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    const lines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length >= 3);
+    return lines;
+  }
+  if (Array.isArray(raw)) {
+    const out = [];
+    for (const item of raw) {
+      if (typeof item === "string" && item.trim().length >= 3) {
+        out.push(item.trim());
+      } else if (item && typeof item === "object") {
+        const inner = item.key || item.code || item.license_key || item.license;
+        if (typeof inner === "string" && inner.trim().length >= 3) {
+          out.push(inner.trim());
+        }
+      }
+    }
+    return out;
+  }
+  return [];
+}
+function extractLicenseKeysFromResponse(data, responseKeyPath, maxKeys = 20) {
+  const candidates = [];
+  if (responseKeyPath && responseKeyPath.trim()) {
+    const extracted = extractValueByPath(data, responseKeyPath);
+    const list = normalizeKeyList(extracted);
+    if (list.length > 0) {
+      candidates.push(...list);
+    }
+  }
+  if (candidates.length === 0) {
+    for (const fallbackPath of COMMON_KEY_PATHS) {
+      const extracted = extractValueByPath(data, fallbackPath);
+      const list = normalizeKeyList(extracted);
+      if (list.length > 0) {
+        candidates.push(...list);
+        break;
+      }
+    }
+  }
+  const unique = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const key of candidates) {
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(key);
+    }
+    if (unique.length >= Math.max(1, maxKeys)) break;
+  }
+  return unique;
+}
+function renderSupplierTemplate(template, variables) {
+  const safeEscaped = (val) => {
+    const str = val === void 0 || val === null ? "" : String(val);
+    return JSON.stringify(str).slice(1, -1);
+  };
+  return template.replace(/\{([a-zA-Z0-9_]+)\}/g, (_match, key) => {
+    if (Object.prototype.hasOwnProperty.call(variables, key)) {
+      const value = variables[key];
+      if (typeof value === "number" && Number.isFinite(value)) {
+        return String(value);
+      }
+      return safeEscaped(value);
+    }
+    return "";
+  });
+}
+function isValidSupplierEnvVarName(name) {
+  const clean = (name || "").trim();
+  if (!clean) return false;
+  return /^[A-Z][A-Z0-9_]{2,60}$/.test(clean) && clean.startsWith("SUPPLIER_");
+}
+function redactSecretFromText(text, secret) {
+  if (!text) return "";
+  if (!secret || secret.trim().length < 4) return text;
+  const escaped = secret.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(escaped, "g"), "[REDACTED]");
+}
+
+// src/server/supplierService.ts
+var REQUEST_TIMEOUT_MS = 15e3;
+var MAX_RESPONSE_BYTES = 128 * 1024;
+var inFlightOrderBuys = /* @__PURE__ */ new Set();
+function listConfiguredSupplierEnvVars() {
+  return Object.keys(process.env).filter((name) => name.startsWith("SUPPLIER_") && Boolean((process.env[name] || "").trim())).sort();
+}
+function resolveProviderSecret(provider, overrideApiKey) {
+  if (overrideApiKey && overrideApiKey.trim()) {
+    return { key: overrideApiKey.trim(), source: "override" };
+  }
+  const envName = (provider.apiKeyEnvVar || "").trim();
+  if (envName && isValidSupplierEnvVarName(envName)) {
+    const val = (process.env[envName] || "").trim();
+    if (val) {
+      return { key: val, source: "env" };
+    }
+  }
+  if (typeof provider.apiKey === "string" && provider.apiKey.trim()) {
+    return { key: provider.apiKey.trim(), source: "firestore" };
+  }
+  return { key: "", source: "none" };
+}
+function parseCustomHeaders(rawJson) {
+  if (!rawJson || !rawJson.trim()) return {};
+  try {
+    const parsed = JSON.parse(rawJson);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const safe = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const lower = k.toLowerCase();
+      if (lower === "host" || lower === "content-length" || lower === "connection") continue;
+      if (typeof v === "string" && v.trim()) {
+        safe[k] = v.trim();
+      }
+    }
+    return safe;
+  } catch {
+    return {};
+  }
+}
+async function readResponseTextCapped(res) {
+  const reader = res.body?.getReader();
+  if (!reader) {
+    const txt = await res.text();
+    return txt.slice(0, MAX_RESPONSE_BYTES);
+  }
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      total += value.byteLength;
+      chunks.push(value);
+      if (total >= MAX_RESPONSE_BYTES) {
+        reader.cancel().catch(() => {
+        });
+        break;
+      }
+    }
+  }
+  const merged = Buffer.concat(chunks.map((c) => Buffer.from(c)));
+  return merged.toString("utf8");
+}
+function safeJsonParse(raw) {
+  try {
+    return { ok: true, data: JSON.parse(raw) };
+  } catch {
+    return { ok: false, data: null };
+  }
+}
+function applyAuthToRequest(targetUrl, headers, authType, authKeyName, secretKey) {
+  if (!secretKey) return;
+  const keyName = (authKeyName || "").trim();
+  if (authType === "bearer") {
+    headers["Authorization"] = `Bearer ${secretKey}`;
+  } else if (authType === "header") {
+    headers[keyName || "X-API-Key"] = secretKey;
+  } else if (authType === "query") {
+    targetUrl.searchParams.set(keyName || "api_key", secretKey);
+  }
+}
+async function writeSupplierAuditLog(entry) {
+  if (!hasServiceAccountConfigured()) return;
+  const logId = `slog-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  await patchFirestoreDocAdmin(`supplierLogs/${logId}`, {
+    id: logId,
+    ...entry,
+    createdAt: (/* @__PURE__ */ new Date()).toISOString()
+  }).catch(() => {
+  });
+}
+function buildFormUrlEncodedBody(rawTemplate, variables) {
+  const params = new URLSearchParams();
+  const trimmed = rawTemplate.trim();
+  if (trimmed.startsWith("{")) {
+    const rendered = renderSupplierTemplate(trimmed, variables);
+    const parsed = safeJsonParse(rendered);
+    if (parsed.ok && parsed.data && typeof parsed.data === "object" && !Array.isArray(parsed.data)) {
+      for (const [k, v] of Object.entries(parsed.data)) {
+        if (v !== void 0 && v !== null && String(v) !== "") {
+          params.set(k, String(v));
+        }
+      }
+      return params.toString();
+    }
+  }
+  for (const pair of trimmed.split("&")) {
+    const eqIdx = pair.indexOf("=");
+    if (eqIdx <= 0) continue;
+    const rawKey = pair.slice(0, eqIdx).trim();
+    const rawVal = pair.slice(eqIdx + 1).trim();
+    if (!rawKey) continue;
+    const resolvedVal = rawVal.replace(/\{([a-zA-Z0-9_]+)\}/g, (_m, k) => {
+      const value = variables[k];
+      return value === void 0 || value === null ? "" : String(value);
+    });
+    if (rawKey === "api_key" && !resolvedVal) continue;
+    params.set(rawKey, resolvedVal);
+  }
+  return params.toString();
+}
+async function safeOutboundFetch(urlStr, init) {
+  const start = Date.now();
+  const check = validateSupplierUrl(urlStr);
+  if (!check.valid || !check.normalizedUrl) {
+    return { latencyMs: 0, error: check.error || "Invalid supplier URL." };
+  }
+  try {
+    const res = await fetch(check.normalizedUrl, {
+      ...init,
+      redirect: "manual",
+      // Never silently follow redirects to internal/private hosts
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    });
+    if (res.status >= 300 && res.status < 400) {
+      return {
+        latencyMs: Date.now() - start,
+        httpStatus: res.status,
+        error: "Supplier API returned a redirect. Please enter the final direct HTTPS API endpoint URL."
+      };
+    }
+    const text = await readResponseTextCapped(res);
+    return { res, text, httpStatus: res.status, latencyMs: Date.now() - start };
+  } catch (err) {
+    const msg = err?.name === "TimeoutError" ? "Supplier API timed out after 15 seconds." : err?.message || "Unable to connect to supplier API server.";
+    return { latencyMs: Date.now() - start, error: msg };
+  }
+}
+async function testSupplierConnection(params) {
+  const { provider, overrideApiKey, checkBalance } = params;
+  const rawEndpoint = checkBalance && provider.balanceEndpoint ? provider.balanceEndpoint : provider.balanceEndpoint || provider.orderEndpoint || provider.baseUrl || "";
+  const urlCheck = validateSupplierUrl(rawEndpoint);
+  if (!urlCheck.valid || !urlCheck.normalizedUrl) {
+    return {
+      ok: false,
+      latencyMs: 0,
+      keys: [],
+      error: urlCheck.error || "Invalid Supplier API endpoint URL."
+    };
+  }
+  const secret = resolveProviderSecret(provider, overrideApiKey);
+  if (!secret.key) {
+    return {
+      ok: false,
+      latencyMs: 0,
+      keys: [],
+      error: provider.apiKeyEnvVar ? `Server secret "${provider.apiKeyEnvVar}" is not set yet. Add it to your server Secrets/Env or paste the API Key.` : "API Key is missing. Enter an API Key or select a configured SUPPLIER_* server secret."
+    };
+  }
+  const targetUrl = new URL(urlCheck.normalizedUrl);
+  const headers = {
+    Accept: "application/json",
+    ...parseCustomHeaders(provider.customHeadersJson)
+  };
+  const authType = provider.authType || "bearer";
+  const authKeyName = provider.authKeyName || (authType === "bearer" ? "Authorization" : authType === "header" ? "X-API-Key" : "api_key");
+  applyAuthToRequest(targetUrl, headers, authType, authKeyName, secret.key);
+  const method = checkBalance && provider.balanceEndpoint ? "GET" : provider.httpMethod || "POST";
+  let body;
+  if (method === "POST" && !checkBalance) {
+    const vars = {
+      api_key: authType === "body" ? secret.key : "",
+      product_code: "TEST_PING",
+      duration: "1h",
+      quantity: 1,
+      order_id: "TEST-CONNECTION",
+      customer_email: "admin-test@ffytshop.local"
+    };
+    if (provider.contentType === "form") {
+      headers["Content-Type"] = "application/x-www-form-urlencoded";
+      const rawFormTemplate = provider.requestBodyTemplate?.trim() || "product_id={product_code}&quantity={quantity}";
+      body = buildFormUrlEncodedBody(rawFormTemplate, vars);
+    } else {
+      headers["Content-Type"] = "application/json";
+      const rawTemplate = provider.requestBodyTemplate?.trim() || '{"api_key":"{api_key}","product":"{product_code}","duration":"{duration}","quantity":{quantity},"order_id":"{order_id}"}';
+      body = renderSupplierTemplate(rawTemplate, vars);
+    }
+  }
+  const outcome = await safeOutboundFetch(targetUrl.toString(), { method, headers, body });
+  if (outcome.error || !outcome.res) {
+    const safeErr = redactSecretFromText(outcome.error || "Connection failed.", secret.key);
+    await writeSupplierAuditLog({
+      providerId: provider.id || "unsaved",
+      providerName: provider.name || "Unnamed Supplier",
+      action: checkBalance ? "BALANCE" : "TEST",
+      status: "FAILED",
+      httpStatus: outcome.httpStatus,
+      latencyMs: outcome.latencyMs,
+      errorMessage: safeErr
+    });
+    return {
+      ok: false,
+      httpStatus: outcome.httpStatus,
+      latencyMs: outcome.latencyMs,
+      keys: [],
+      error: safeErr
+    };
+  }
+  const rawText = outcome.text || "";
+  const safeText = redactSecretFromText(rawText, secret.key);
+  const parsed = safeJsonParse(rawText);
+  const balanceVal = parsed.ok && provider.balancePath ? extractValueByPath(parsed.data, provider.balancePath) : parsed.ok ? extractValueByPath(parsed.data, "balance") ?? extractValueByPath(parsed.data, "data.balance") : void 0;
+  const isSuccess = outcome.res.ok;
+  await writeSupplierAuditLog({
+    providerId: provider.id || "unsaved",
+    providerName: provider.name || "Unnamed Supplier",
+    action: checkBalance ? "BALANCE" : "TEST",
+    status: isSuccess ? "SUCCESS" : "FAILED",
+    httpStatus: outcome.httpStatus,
+    latencyMs: outcome.latencyMs,
+    errorMessage: isSuccess ? void 0 : safeText.slice(0, 240)
+  });
+  return {
+    ok: isSuccess,
+    httpStatus: outcome.httpStatus,
+    latencyMs: outcome.latencyMs,
+    keys: [],
+    balance: typeof balanceVal === "string" || typeof balanceVal === "number" ? balanceVal : void 0,
+    preview: safeText.slice(0, 420),
+    error: isSuccess ? void 0 : `Supplier responded with HTTP ${outcome.httpStatus}.`
+  };
+}
+async function buyKeyFromSupplier(params) {
+  const qty = Math.max(1, Math.min(20, Math.floor(params.quantity || 1)));
+  if (inFlightOrderBuys.has(params.orderDocId)) {
+    return {
+      ok: false,
+      latencyMs: 0,
+      keys: [],
+      error: "A key request for this order is already in progress. Please wait a moment."
+    };
+  }
+  inFlightOrderBuys.add(params.orderDocId);
+  try {
+    const serverAdminReady = hasServiceAccountConfigured();
+    let provider = null;
+    let verifiedOrderData = null;
+    let productData = null;
+    if (serverAdminReady) {
+      const [ordDoc, provDoc, prodDoc] = await Promise.all([
+        getFirestoreDocAdmin(`orders/${params.orderDocId}`),
+        getFirestoreDocAdmin(`supplierApis/${params.supplierApiId}`),
+        getFirestoreDocAdmin(`products/${params.gameId}`)
+      ]);
+      if (!ordDoc?.exists) {
+        return { ok: false, latencyMs: 0, keys: [], error: "Order record not found on server." };
+      }
+      verifiedOrderData = ordDoc.data;
+      if (!params.isAdminCaller && verifiedOrderData.userId !== params.userId) {
+        return { ok: false, latencyMs: 0, keys: [], error: "Forbidden: Order belongs to another user." };
+      }
+      if (!params.isAdminCaller && !(verifiedOrderData.paymentStatus === "PAID" || verifiedOrderData.paymentStatus === "APPROVED")) {
+        return { ok: false, latencyMs: 0, keys: [], error: "Order payment is not verified yet." };
+      }
+      const existingCode = String(verifiedOrderData.digitalCode || "").trim();
+      if (existingCode) {
+        return {
+          ok: true,
+          latencyMs: 0,
+          keys: existingCode.split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
+          alreadyDelivered: true,
+          usedServerWrite: true
+        };
+      }
+      if (provDoc?.exists) {
+        provider = provDoc.data;
+      }
+      if (prodDoc?.exists) {
+        productData = prodDoc.data;
+      }
+    } else if (params.isAdminCaller && params.adminProviderOverride) {
+      provider = params.adminProviderOverride;
+    }
+    if (!provider) {
+      return {
+        ok: false,
+        latencyMs: 0,
+        keys: [],
+        error: serverAdminReady ? `Supplier API provider "${params.supplierApiId}" not found. Check Admin > API Auto-Buy.` : "Server Firestore Admin credentials (FIREBASE_SERVICE_ACCOUNT_JSON) are not configured yet. Automatic buyer API fulfillment requires FIREBASE_SERVICE_ACCOUNT_JSON to securely read your hidden supplier API key."
+      };
+    }
+    if (provider.enabled === false) {
+      return {
+        ok: false,
+        latencyMs: 0,
+        keys: [],
+        error: `Supplier API "${provider.name || params.supplierApiId}" is currently disabled.`
+      };
+    }
+    const endpoint = provider.orderEndpoint || provider.baseUrl || "";
+    const urlCheck = validateSupplierUrl(endpoint);
+    if (!urlCheck.valid || !urlCheck.normalizedUrl) {
+      return { ok: false, latencyMs: 0, keys: [], error: urlCheck.error || "Invalid supplier order endpoint." };
+    }
+    const secret = resolveProviderSecret(provider);
+    if (!secret.key) {
+      return {
+        ok: false,
+        latencyMs: 0,
+        keys: [],
+        error: `No API Key configured for supplier "${provider.name || params.supplierApiId}".`
+      };
+    }
+    const pkgData = Array.isArray(productData?.packages) ? productData.packages.find((p) => p.id === params.packageId) : void 0;
+    const productCode = params.supplierProductCode || pkgData?.supplierProductCode || verifiedOrderData?.supplierProductCode || params.gameId;
+    const durationCode = params.supplierDurationCode || pkgData?.supplierDurationCode || verifiedOrderData?.supplierDurationCode || params.duration || params.packageName || "";
+    const targetUrl = new URL(urlCheck.normalizedUrl);
+    const headers = {
+      Accept: "application/json",
+      ...parseCustomHeaders(provider.customHeadersJson)
+    };
+    const authType = provider.authType || "bearer";
+    const authKeyName = provider.authKeyName || (authType === "bearer" ? "Authorization" : authType === "header" ? "X-API-Key" : "api_key");
+    applyAuthToRequest(targetUrl, headers, authType, authKeyName, secret.key);
+    const templateVars = {
+      api_key: authType === "body" ? secret.key : "",
+      product_code: productCode,
+      duration: durationCode,
+      quantity: qty,
+      order_id: params.orderId || params.orderDocId,
+      customer_email: params.customerEmail || verifiedOrderData?.customerEmail || ""
+    };
+    const method = provider.httpMethod || "POST";
+    let body;
+    if (method === "GET") {
+      targetUrl.searchParams.set("product", String(templateVars.product_code));
+      targetUrl.searchParams.set("duration", String(templateVars.duration));
+      targetUrl.searchParams.set("quantity", String(qty));
+      targetUrl.searchParams.set("order_id", String(templateVars.order_id));
+    } else if (provider.contentType === "form") {
+      headers["Content-Type"] = "application/x-www-form-urlencoded";
+      const rawFormTemplate = provider.requestBodyTemplate?.trim() || "product_id={product_code}&quantity={quantity}";
+      body = buildFormUrlEncodedBody(rawFormTemplate, templateVars);
+    } else {
+      headers["Content-Type"] = "application/json";
+      const rawTemplate = provider.requestBodyTemplate?.trim() || '{"api_key":"{api_key}","product":"{product_code}","duration":"{duration}","quantity":{quantity},"order_id":"{order_id}"}';
+      body = renderSupplierTemplate(rawTemplate, templateVars);
+    }
+    const outcome = await safeOutboundFetch(targetUrl.toString(), { method, headers, body });
+    if (outcome.error || !outcome.res) {
+      const safeErr = redactSecretFromText(outcome.error || "Supplier request failed.", secret.key);
+      await writeSupplierAuditLog({
+        providerId: params.supplierApiId,
+        providerName: provider.name || params.supplierApiId,
+        action: "BUY_KEY",
+        orderId: params.orderId,
+        orderDocId: params.orderDocId,
+        gameId: params.gameId,
+        packageId: params.packageId,
+        status: "FAILED",
+        httpStatus: outcome.httpStatus,
+        latencyMs: outcome.latencyMs,
+        errorMessage: safeErr
+      });
+      if (serverAdminReady) {
+        await patchFirestoreDocAdmin(`orders/${params.orderDocId}`, {
+          supplierStatus: "FAILED",
+          supplierError: safeErr.slice(0, 240),
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        }).catch(() => {
+        });
+      }
+      return { ok: false, httpStatus: outcome.httpStatus, latencyMs: outcome.latencyMs, keys: [], error: safeErr };
+    }
+    const rawText = outcome.text || "";
+    const safeText = redactSecretFromText(rawText, secret.key);
+    const parsed = safeJsonParse(rawText);
+    if (!outcome.res.ok) {
+      const errMsg = `Supplier API HTTP ${outcome.httpStatus}: ${safeText.slice(0, 180)}`;
+      await writeSupplierAuditLog({
+        providerId: params.supplierApiId,
+        providerName: provider.name || params.supplierApiId,
+        action: "BUY_KEY",
+        orderId: params.orderId,
+        orderDocId: params.orderDocId,
+        gameId: params.gameId,
+        packageId: params.packageId,
+        status: "FAILED",
+        httpStatus: outcome.httpStatus,
+        latencyMs: outcome.latencyMs,
+        errorMessage: errMsg
+      });
+      if (serverAdminReady) {
+        await patchFirestoreDocAdmin(`orders/${params.orderDocId}`, {
+          supplierStatus: "FAILED",
+          supplierError: errMsg.slice(0, 240),
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        }).catch(() => {
+        });
+      }
+      return {
+        ok: false,
+        httpStatus: outcome.httpStatus,
+        latencyMs: outcome.latencyMs,
+        keys: [],
+        error: errMsg
+      };
+    }
+    const extractedKeys = parsed.ok ? extractLicenseKeysFromResponse(parsed.data, provider.responseKeyPath, qty) : [];
+    if (extractedKeys.length === 0) {
+      const noKeyMsg = `Supplier responded OK (${outcome.httpStatus}), but no license key matched path "${provider.responseKeyPath || "key/data.key"}". Check Response Key Path in Admin.`;
+      await writeSupplierAuditLog({
+        providerId: params.supplierApiId,
+        providerName: provider.name || params.supplierApiId,
+        action: "BUY_KEY",
+        orderId: params.orderId,
+        orderDocId: params.orderDocId,
+        gameId: params.gameId,
+        packageId: params.packageId,
+        status: "FAILED",
+        httpStatus: outcome.httpStatus,
+        latencyMs: outcome.latencyMs,
+        errorMessage: noKeyMsg
+      });
+      if (serverAdminReady) {
+        await patchFirestoreDocAdmin(`orders/${params.orderDocId}`, {
+          supplierStatus: "FAILED",
+          supplierError: noKeyMsg.slice(0, 240),
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        }).catch(() => {
+        });
+      }
+      return {
+        ok: false,
+        httpStatus: outcome.httpStatus,
+        latencyMs: outcome.latencyMs,
+        keys: [],
+        preview: safeText.slice(0, 320),
+        error: noKeyMsg
+      };
+    }
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const joinedCodes = extractedKeys.join("\n");
+    const targetUid = verifiedOrderData?.userId || params.userId;
+    if (serverAdminReady && targetUid) {
+      const orderPatch = {
+        digitalCode: joinedCodes,
+        digitalCodes: extractedKeys,
+        paymentStatus: "PAID",
+        deliveryStatus: "DELIVERED",
+        orderStatus: "Completed",
+        supplierStatus: "SUCCESS",
+        supplierError: "",
+        updatedAt: nowIso,
+        notes: `Fulfilled automatically via Supplier API (${provider.name || params.supplierApiId}).`
+      };
+      const expiresAt = computeExpiresAtFromDuration(params.duration || pkgData?.duration || params.packageName);
+      const downloadUrl = pkgData?.downloadUrl || productData?.downloadUrl || "";
+      const setupGuide = pkgData?.setupGuide || productData?.setupGuide || "";
+      await Promise.all([
+        patchFirestoreDocAdmin(`orders/${params.orderDocId}`, orderPatch),
+        patchFirestoreDocAdmin(`users/${targetUid}/orders/${params.orderDocId}`, orderPatch),
+        ...extractedKeys.map((code, idx) => {
+          const ukId = `key-${params.orderDocId}-${idx}`;
+          return patchFirestoreDocAdmin(`users/${targetUid}/keys/${ukId}`, {
+            id: ukId,
+            userId: targetUid,
+            gameId: params.gameId,
+            packageId: params.packageId,
+            orderRef: params.orderId || params.orderDocId,
+            gameName: params.gameName || verifiedOrderData?.gameName || "Panel License",
+            packageName: params.packageName || verifiedOrderData?.packageName || "Key",
+            duration: params.duration || verifiedOrderData?.duration || "",
+            price: qty > 1 ? Math.round((Number(verifiedOrderData?.totalPrice) || 0) / qty) : Number(verifiedOrderData?.totalPrice) || 0,
+            date: (/* @__PURE__ */ new Date()).toLocaleString("en-GB"),
+            code,
+            status: "COMPLETED",
+            hwidStatus: "UNBOUND",
+            hwidLocked: false,
+            expiresAt: expiresAt || "",
+            downloadUrl,
+            setupGuide,
+            telegramGroupUrl: "https://t.me/official_2xe"
+          });
+        })
+      ]);
+    }
+    await writeSupplierAuditLog({
+      providerId: params.supplierApiId,
+      providerName: provider.name || params.supplierApiId,
+      action: "BUY_KEY",
+      orderId: params.orderId,
+      orderDocId: params.orderDocId,
+      gameId: params.gameId,
+      packageId: params.packageId,
+      status: "SUCCESS",
+      httpStatus: outcome.httpStatus,
+      latencyMs: outcome.latencyMs,
+      keysCount: extractedKeys.length
+    });
+    return {
+      ok: true,
+      httpStatus: outcome.httpStatus,
+      latencyMs: outcome.latencyMs,
+      keys: extractedKeys,
+      usedServerWrite: serverAdminReady
+    };
+  } finally {
+    inFlightOrderBuys.delete(params.orderDocId);
+  }
+}
+
+// src/server/adminOtpService.ts
+import crypto2 from "node:crypto";
+
+// src/utils/adminOtpHelpers.ts
+var ADMIN_OTP_TTL_MS = 60 * 1e3;
+var ADMIN_OTP_RESEND_COOLDOWN_MS = 30 * 1e3;
+function isValidOtpCode(raw) {
+  return /^\d{6}$/.test(String(raw || "").trim());
+}
+function maskTelegramChatId(chatId) {
+  const clean = String(chatId || "").trim();
+  if (clean.length <= 4) return "\u2022\u2022\u2022\u2022";
+  return `${"\u2022".repeat(Math.max(2, clean.length - 4))}${clean.slice(-4)}`;
+}
+function normalizeOrigin(raw) {
+  const clean = String(raw || "").trim();
+  if (!clean) return "";
+  try {
+    return new URL(clean).origin.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+function parseAllowedOrigins(rawEnv) {
+  if (!rawEnv) return [];
+  return rawEnv.split(",").map((entry) => normalizeOrigin(entry)).filter(Boolean);
+}
+function isOriginAllowedForAdmin(requestOrigin, allowedOriginsRaw) {
+  const allowed = parseAllowedOrigins(allowedOriginsRaw);
+  if (allowed.length === 0) return true;
+  const normReq = normalizeOrigin(requestOrigin);
+  if (!normReq) return false;
+  return allowed.includes(normReq);
+}
+
+// src/server/adminOtpService.ts
+var MAX_VERIFY_ATTEMPTS = 5;
+var MAX_SENDS_PER_UID_WINDOW = 5;
+var MAX_GLOBAL_SENDS_PER_WINDOW = 15;
+var SEND_WINDOW_MS = 15 * 60 * 1e3;
+var EPHEMERAL_SESSION_SECRET = crypto2.randomBytes(32);
+var challenges = /* @__PURE__ */ new Map();
+var sendBuckets = /* @__PURE__ */ new Map();
+var globalSendTimestamps = [];
+function getSigningSecret() {
+  const envSecret = (process.env.SESSION_SECRET || "").trim();
+  if (envSecret.length >= 16) {
+    return crypto2.createHash("sha256").update(envSecret).digest();
+  }
+  return EPHEMERAL_SESSION_SECRET;
+}
+function hashOtp(salt, otp) {
+  return crypto2.createHash("sha256").update(`${salt}:${otp}`).digest("hex");
+}
+function timingSafeHexEqual(a, b) {
+  const bufA = Buffer.from(a, "hex");
+  const bufB = Buffer.from(b, "hex");
+  if (bufA.length !== bufB.length) return false;
+  return crypto2.timingSafeEqual(bufA, bufB);
+}
+function cleanupExpired(now = Date.now()) {
+  for (const [id, record] of challenges.entries()) {
+    if (record.expiresAt <= now || record.attemptsLeft <= 0) {
+      challenges.delete(id);
+    }
+  }
+  for (const [uid, bucket] of sendBuckets.entries()) {
+    bucket.timestamps = bucket.timestamps.filter((t) => now - t < SEND_WINDOW_MS);
+    if (bucket.timestamps.length === 0 && now - bucket.lastSentAt > SEND_WINDOW_MS) {
+      sendBuckets.delete(uid);
+    }
+  }
+  globalSendTimestamps = globalSendTimestamps.filter((t) => now - t < SEND_WINDOW_MS);
+}
+var OFFICIAL_AISTUDIO_APP_ORIGINS = [
+  "https://ais-dev-lrjti3vudrksfzmstg2ct5-661221241716.asia-northeast1.run.app",
+  "https://ais-pre-lrjti3vudrksfzmstg2ct5-661221241716.asia-northeast1.run.app"
+];
+function getEffectiveAllowedOriginsRaw() {
+  const configured = parseAllowedOrigins(process.env.ALLOWED_ADMIN_ORIGIN);
+  if (configured.length === 0) return "";
+  const merged = new Set(configured);
+  const appUrlOrigin = process.env.APP_URL && process.env.APP_URL !== "MY_APP_URL" ? normalizeOrigin(process.env.APP_URL) : "";
+  if (appUrlOrigin) merged.add(appUrlOrigin);
+  for (const official of OFFICIAL_AISTUDIO_APP_ORIGINS) {
+    merged.add(normalizeOrigin(official));
+  }
+  return Array.from(merged).filter(Boolean).join(",");
+}
+function getAllowedAdminOrigins() {
+  return parseAllowedOrigins(getEffectiveAllowedOriginsRaw());
+}
+function getTelegramOtpConfig() {
+  const botToken = (process.env.TELEGRAM_BOT_TOKEN || "").trim();
+  const chatId = (process.env.TELEGRAM_CHAT_ID || "").trim();
+  const configured = botToken.length > 10 && chatId.length > 0;
+  const allowedOrigins = getAllowedAdminOrigins();
+  return {
+    configured,
+    botToken,
+    chatId,
+    maskedChatId: configured ? maskTelegramChatId(chatId) : "",
+    originLocked: allowedOrigins.length > 0,
+    allowedOrigins
+  };
+}
+function issueAdminOtpSessionToken(uid, email, origin = "") {
+  const payload = Buffer.from(
+    JSON.stringify({
+      uid,
+      email,
+      origin: normalizeOrigin(origin),
+      verifiedAt: Date.now(),
+      exp: Date.now() + 12 * 60 * 60 * 1e3
+    }),
+    "utf8"
+  ).toString("base64url");
+  const sig = crypto2.createHmac("sha256", getSigningSecret()).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
+}
+async function sendAdminTelegramOtp(params) {
+  const now = Date.now();
+  cleanupExpired(now);
+  const reqOrigin = normalizeOrigin(params.requestOrigin);
+  if (!isOriginAllowedForAdmin(reqOrigin, getEffectiveAllowedOriginsRaw())) {
+    return {
+      ok: false,
+      httpStatus: 403,
+      configured: getTelegramOtpConfig().configured,
+      errorCode: "ORIGIN_LOCKED",
+      message: `This website link (${reqOrigin || "unknown"}) is blocked from requesting Admin OTP. Only the official locked domain is allowed.`
+    };
+  }
+  const cfg = getTelegramOtpConfig();
+  if (!cfg.configured) {
+    return {
+      ok: false,
+      httpStatus: 503,
+      configured: false,
+      errorCode: "TELEGRAM_NOT_CONFIGURED",
+      message: "Telegram Bot OTP is not configured yet. Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Settings \u2192 Secrets to unlock Admin."
+    };
+  }
+  if (globalSendTimestamps.length >= MAX_GLOBAL_SENDS_PER_WINDOW) {
+    return {
+      ok: false,
+      httpStatus: 429,
+      configured: true,
+      errorCode: "GLOBAL_RATE_LIMITED",
+      message: "Too many OTP requests right now. Please wait a few minutes and try again."
+    };
+  }
+  const bucket = sendBuckets.get(params.uid) || { timestamps: [], lastSentAt: 0 };
+  bucket.timestamps = bucket.timestamps.filter((t) => now - t < SEND_WINDOW_MS);
+  const sinceLast = now - bucket.lastSentAt;
+  if (bucket.lastSentAt > 0 && sinceLast < ADMIN_OTP_RESEND_COOLDOWN_MS) {
+    const waitSec = Math.ceil((ADMIN_OTP_RESEND_COOLDOWN_MS - sinceLast) / 1e3);
+    return {
+      ok: false,
+      httpStatus: 429,
+      configured: true,
+      resendCooldownMs: ADMIN_OTP_RESEND_COOLDOWN_MS - sinceLast,
+      errorCode: "COOLDOWN_ACTIVE",
+      message: `Please wait ${waitSec}s before requesting a new Telegram OTP.`
+    };
+  }
+  if (bucket.timestamps.length >= MAX_SENDS_PER_UID_WINDOW) {
+    return {
+      ok: false,
+      httpStatus: 429,
+      configured: true,
+      errorCode: "RATE_LIMITED",
+      message: "Too many OTP requests for this account. Please wait 15 minutes and try again."
+    };
+  }
+  for (const [id, rec] of challenges.entries()) {
+    if (rec.uid === params.uid) challenges.delete(id);
+  }
+  const otp = String(crypto2.randomInt(1e5, 1e6));
+  const challengeId = crypto2.randomBytes(16).toString("hex");
+  const salt = crypto2.randomBytes(16).toString("hex");
+  const expiresAt = now + ADMIN_OTP_TTL_MS;
+  const text = [
+    "\u{1F510} FF YT SHOP \u2014 Admin Login OTP (1 Min)",
+    "",
+    `OTP Code: ${otp}`,
+    "",
+    `Gmail/Account: ${params.email}`,
+    `Website Link: ${reqOrigin || "Direct"}`,
+    `Time: ${new Date(now).toISOString()}`,
+    "",
+    "\u23F1 Expires in 60 seconds (1 minute) \u2022 Single use only.",
+    "If you did NOT request this Admin login, do NOT share this code."
+  ].join("\n");
+  const telegramUrl = `https://api.telegram.org/bot${cfg.botToken}/sendMessage`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8e3);
+  try {
+    const res = await fetch(telegramUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: cfg.chatId,
+        text
+      }),
+      signal: controller.signal
+    });
+    if (!res.ok) {
+      return {
+        ok: false,
+        httpStatus: 502,
+        configured: true,
+        errorCode: "TELEGRAM_SEND_FAILED",
+        message: "Could not deliver OTP via Telegram Bot. Verify TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Secrets and press /start on your bot."
+      };
+    }
+  } catch {
+    return {
+      ok: false,
+      httpStatus: 502,
+      configured: true,
+      errorCode: "TELEGRAM_NETWORK_ERROR",
+      message: "Network timeout contacting Telegram Bot API. Please try again."
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+  challenges.set(challengeId, {
+    challengeId,
+    uid: params.uid,
+    email: params.email,
+    origin: reqOrigin,
+    salt,
+    otpHash: hashOtp(salt, otp),
+    expiresAt,
+    attemptsLeft: MAX_VERIFY_ATTEMPTS
+  });
+  bucket.timestamps.push(now);
+  bucket.lastSentAt = now;
+  sendBuckets.set(params.uid, bucket);
+  globalSendTimestamps.push(now);
+  return {
+    ok: true,
+    httpStatus: 200,
+    configured: true,
+    challengeId,
+    expiresInMs: ADMIN_OTP_TTL_MS,
+    resendCooldownMs: ADMIN_OTP_RESEND_COOLDOWN_MS,
+    maskedChatId: cfg.maskedChatId,
+    message: "Fresh 6-digit OTP sent to your Telegram Bot (valid for 60 seconds)."
+  };
+}
+function verifyAdminTelegramOtp(params) {
+  const now = Date.now();
+  cleanupExpired(now);
+  const reqOrigin = normalizeOrigin(params.requestOrigin);
+  if (!isOriginAllowedForAdmin(reqOrigin, getEffectiveAllowedOriginsRaw())) {
+    return {
+      ok: false,
+      httpStatus: 403,
+      verified: false,
+      errorCode: "ORIGIN_LOCKED",
+      message: "Admin OTP verification is locked to the official website domain only."
+    };
+  }
+  const challengeId = String(params.challengeId || "").trim();
+  const otp = String(params.otp || "").trim();
+  if (!challengeId || !isValidOtpCode(otp)) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      verified: false,
+      errorCode: "INVALID_INPUT",
+      message: "Please enter the exact 6-digit OTP code from your Telegram Bot."
+    };
+  }
+  const record = challenges.get(challengeId);
+  if (!record || record.uid !== params.uid) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      verified: false,
+      errorCode: "CHALLENGE_EXPIRED",
+      message: "OTP expired or invalid. Please tap Resend OTP for a new 1-minute code."
+    };
+  }
+  if (record.origin && reqOrigin && record.origin !== reqOrigin) {
+    challenges.delete(challengeId);
+    return {
+      ok: false,
+      httpStatus: 403,
+      verified: false,
+      errorCode: "ORIGIN_MISMATCH",
+      message: "OTP was requested from a different link. Request a fresh OTP on this website."
+    };
+  }
+  if (record.expiresAt <= now) {
+    challenges.delete(challengeId);
+    return {
+      ok: false,
+      httpStatus: 400,
+      verified: false,
+      errorCode: "CHALLENGE_EXPIRED",
+      message: "OTP expired (60-second limit). Please tap Resend OTP for a new code."
+    };
+  }
+  const candidateHash = hashOtp(record.salt, otp);
+  if (!timingSafeHexEqual(candidateHash, record.otpHash)) {
+    record.attemptsLeft -= 1;
+    if (record.attemptsLeft <= 0) {
+      challenges.delete(challengeId);
+      return {
+        ok: false,
+        httpStatus: 403,
+        verified: false,
+        attemptsLeft: 0,
+        errorCode: "TOO_MANY_ATTEMPTS",
+        message: "Too many wrong OTP attempts. Please request a fresh OTP."
+      };
+    }
+    return {
+      ok: false,
+      httpStatus: 400,
+      verified: false,
+      attemptsLeft: record.attemptsLeft,
+      errorCode: "INVALID_OTP",
+      message: `Wrong OTP code. ${record.attemptsLeft} attempt(s) remaining.`
+    };
+  }
+  challenges.delete(challengeId);
+  const otpSessionToken = issueAdminOtpSessionToken(params.uid, params.email, reqOrigin);
+  return {
+    ok: true,
+    httpStatus: 200,
+    verified: true,
+    otpSessionToken,
+    message: "Telegram OTP verified successfully."
+  };
+}
+var DIRECT_ADMIN_UID = "direct_telegram_owner";
+async function sendDirectAdminTelegramOtp(params) {
+  const safeIp = String(params.clientIp || "unknown").slice(0, 64);
+  return sendAdminTelegramOtp({
+    uid: `direct:${safeIp}`,
+    email: `Owner Direct OTP (${safeIp})`,
+    requestOrigin: params.requestOrigin
+  });
+}
+function verifyDirectAdminTelegramOtp(params) {
+  const safeIp = String(params.clientIp || "unknown").slice(0, 64);
+  const result = verifyAdminTelegramOtp({
+    uid: `direct:${safeIp}`,
+    email: "sohan647644@gmail.com",
+    challengeId: params.challengeId,
+    otp: params.otp,
+    requestOrigin: params.requestOrigin
+  });
+  if (result.verified) {
+    return {
+      ...result,
+      otpSessionToken: issueAdminOtpSessionToken(
+        DIRECT_ADMIN_UID,
+        "sohan647644@gmail.com",
+        params.requestOrigin
+      )
+    };
+  }
+  return result;
+}
+
+// src/server/bongopayService.ts
+import crypto3 from "node:crypto";
+var DEFAULT_BONGOPAY_BASE_URL = "https://bongopay-nu.vercel.app";
+function getBongoPayConfig() {
+  const apiKey = (process.env.BONGOPAY_API_KEY || "").trim();
+  const webhookSecret = (process.env.BONGOPAY_WEBHOOK_SECRET || "").trim();
+  const rawBase = (process.env.BONGOPAY_BASE_URL || DEFAULT_BONGOPAY_BASE_URL).trim();
+  const baseUrl = /^https:\/\//i.test(rawBase) ? rawBase.replace(/\/+$/, "") : DEFAULT_BONGOPAY_BASE_URL;
+  return {
+    configured: apiKey.length > 0,
+    baseUrl,
+    apiKey,
+    webhookSecret
+  };
+}
+function isBongoPayConfigured() {
+  return getBongoPayConfig().configured;
+}
+async function createBongoPayPayment(input) {
+  const cfg = getBongoPayConfig();
+  if (!cfg.configured) {
+    return {
+      ok: false,
+      httpStatus: 503,
+      orderId: input.orderId,
+      errorCode: "BONGOPAY_NOT_CONFIGURED",
+      error: "BongoPay API key is not configured yet. Add BONGOPAY_API_KEY in AI Studio Settings \u2192 Secrets to enable instant auto checkout."
+    };
+  }
+  const amount = Number(input.amount);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      orderId: input.orderId,
+      errorCode: "INVALID_AMOUNT",
+      error: "Payment amount must be greater than zero."
+    };
+  }
+  const safeOrigin = input.baseOrigin.replace(/\/+$/, "");
+  const payload = {
+    amount: Math.round(amount * 100) / 100,
+    currency: input.currency === "INR" ? "INR" : "BDT",
+    order_id: input.orderId,
+    customer_name: (input.customerName || "Customer").slice(0, 80),
+    description: (input.description || "FF YT SHOP Panel Order").slice(0, 140),
+    payment_method: input.methodHint || void 0,
+    success_url: `${safeOrigin}/?bongopay_status=success&order_id=${encodeURIComponent(input.orderId)}`,
+    cancel_url: `${safeOrigin}/?bongopay_status=cancel&order_id=${encodeURIComponent(input.orderId)}`,
+    webhook_url: `${safeOrigin}/api/bongopay-webhook`
+  };
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12e3);
+  try {
+    const res = await fetch(`${cfg.baseUrl}/api/v1/payment/create`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": cfg.apiKey
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return {
+        ok: false,
+        httpStatus: res.status >= 400 && res.status < 600 ? res.status : 502,
+        orderId: input.orderId,
+        errorCode: "BONGOPAY_API_ERROR",
+        error: data.message || data.error || `Payment gateway returned error (${res.status}).`
+      };
+    }
+    const rawUrl = data.checkout_url || data.payment_url || data.url || "";
+    let validCheckoutUrl = "";
+    if (rawUrl) {
+      try {
+        const parsed = new URL(rawUrl);
+        if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+          validCheckoutUrl = parsed.toString();
+        }
+      } catch {
+        validCheckoutUrl = "";
+      }
+    }
+    if (!validCheckoutUrl) {
+      return {
+        ok: false,
+        httpStatus: 502,
+        orderId: input.orderId,
+        errorCode: "MISSING_CHECKOUT_URL",
+        error: "Payment gateway did not return a valid checkout URL."
+      };
+    }
+    return {
+      ok: true,
+      httpStatus: 200,
+      checkoutUrl: validCheckoutUrl,
+      invoiceId: data.invoice_id || data.id,
+      orderId: input.orderId
+    };
+  } catch {
+    return {
+      ok: false,
+      httpStatus: 502,
+      orderId: input.orderId,
+      errorCode: "BONGOPAY_NETWORK_ERROR",
+      error: "Could not reach the payment gateway. Please try again in a moment."
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+async function verifyBongoPayPayment(params) {
+  const cfg = getBongoPayConfig();
+  if (!cfg.configured) {
+    return {
+      ok: false,
+      httpStatus: 503,
+      verified: false,
+      error: "BONGOPAY_API_KEY is not configured on the server."
+    };
+  }
+  const invoiceId = (params.invoiceId || "").trim();
+  const orderId = (params.orderId || "").trim();
+  if (!invoiceId && !orderId) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      verified: false,
+      error: "Either invoice_id or order_id is required to verify payment."
+    };
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 1e4);
+  try {
+    const res = await fetch(`${cfg.baseUrl}/api/v1/payment/verify`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": cfg.apiKey
+      },
+      body: JSON.stringify({
+        invoice_id: invoiceId || void 0,
+        order_id: orderId || void 0
+      }),
+      signal: controller.signal
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return {
+        ok: false,
+        httpStatus: res.status >= 400 && res.status < 600 ? res.status : 502,
+        verified: false,
+        error: data.message || data.error || "Could not verify payment status."
+      };
+    }
+    const statusNorm = String(data.status || "").toUpperCase();
+    const isVerified = Boolean(data.verified === true || statusNorm === "COMPLETED" || statusNorm === "PAID");
+    return {
+      ok: true,
+      httpStatus: 200,
+      verified: isVerified,
+      status: statusNorm || (isVerified ? "COMPLETED" : "PENDING"),
+      invoiceId: data.invoice_id || invoiceId || void 0,
+      orderId: data.order_id || orderId || void 0,
+      amount: typeof data.amount === "number" ? data.amount : void 0
+    };
+  } catch {
+    return {
+      ok: false,
+      httpStatus: 502,
+      verified: false,
+      error: "Network timeout verifying payment with gateway."
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+function verifyBongoPayWebhookSignature(rawBody, timestamp, signature) {
+  const cfg = getBongoPayConfig();
+  if (!cfg.webhookSecret || !timestamp || !signature) return false;
+  const expected = crypto3.createHmac("sha256", cfg.webhookSecret).update(`${timestamp}.${rawBody}`).digest("hex");
+  const sigBuf = Buffer.from(signature, "utf8");
+  const expBuf = Buffer.from(expected, "utf8");
+  if (sigBuf.length !== expBuf.length) return false;
+  return crypto3.timingSafeEqual(sigBuf, expBuf);
+}
+
 // server.ts
 var __filename = fileURLToPath(import.meta.url);
-var __dirname = path2.dirname(__filename);
+var __dirname = path3.dirname(__filename);
 var PORT = Number(process.env.PORT) || 3e3;
 var IS_PROD = process.env.NODE_ENV === "production";
 function resolveRequestOrigin(req) {
@@ -1518,13 +2851,24 @@ async function startServer() {
   app.set("trust proxy", 1);
   app.use(express.json({ limit: "2mb" }));
   app.use(express.urlencoded({ extended: true }));
+  app.use("/assets", (_req, res, next) => {
+    res.setHeader("Cache-Control", "public, max-age=604800, stale-while-revalidate=86400");
+    next();
+  });
   app.get("/api/health", (_req, res) => {
+    const firebaseInfo = getActiveFirebaseServerInfo();
     res.json({
       ok: true,
-      service: "2xeshop-server",
+      service: "ff-yt-shop-server",
       geminiConfigured: isGeminiKeyConfigured(),
       payhubConfigured: isPayhubConfigured(),
+      bongopayConfigured: isBongoPayConfigured(),
       firebaseAdminConfigured: hasServiceAccountConfigured(),
+      firebaseProjectId: firebaseInfo.projectId,
+      usingCustomFirebaseEnv: firebaseInfo.usingCustomFirebaseEnv,
+      firebaseEnvPartialMismatch: firebaseInfo.firebaseEnvPartialMismatch,
+      telegramOtpConfigured: getTelegramOtpConfig().configured,
+      adminOriginLocked: getTelegramOtpConfig().originLocked,
       timestamp: (/* @__PURE__ */ new Date()).toISOString()
     });
   });
@@ -1534,6 +2878,232 @@ async function startServer() {
       firebaseAdminConfigured: hasServiceAccountConfigured(),
       defaultInrToBdtRate: DEFAULT_INR_TO_BDT_RATE
     });
+  });
+  app.get("/api/payments/admin-status", async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization || "";
+      if (!authHeader.startsWith("Bearer ") || authHeader.length < 20) {
+        return res.status(401).json({ ok: false, message: "Admin authentication required." });
+      }
+      const verified = await verifyFirebaseIdToken(authHeader.slice(7).trim());
+      if (!verified.isAdmin) {
+        return res.status(403).json({ ok: false, message: "Admin privileges required." });
+      }
+      const configuredPaymentEnvVars = Object.keys(process.env).filter((k) => /^(PAYHUB_|PAYMENT_)/.test(k) && Boolean((process.env[k] || "").trim())).sort();
+      return res.json({
+        ok: true,
+        enabled: isPayhubConfigured(),
+        payhubRedirectConfigured: Boolean((process.env.PAYHUB_REDIRECT_URL || "").trim()),
+        firebaseAdminConfigured: hasServiceAccountConfigured(),
+        defaultInrToBdtRate: DEFAULT_INR_TO_BDT_RATE,
+        configuredPaymentEnvVars,
+        callbackBaseUrl: resolveRequestOrigin(req)
+      });
+    } catch (err) {
+      return res.status(401).json({ ok: false, message: err?.message || "Invalid session token." });
+    }
+  });
+  app.get("/api/admin-otp/status", async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization || "";
+      if (!authHeader.startsWith("Bearer ") || authHeader.length < 20) {
+        return res.status(401).json({ ok: false, message: "Sign-in required first." });
+      }
+      const verified = await verifyFirebaseIdToken(authHeader.slice("Bearer ".length).trim());
+      const cfg = getTelegramOtpConfig();
+      const requestOrigin = resolveRequestOrigin(req);
+      return res.json({
+        ok: true,
+        configured: cfg.configured,
+        originLocked: cfg.originLocked,
+        currentOrigin: requestOrigin,
+        isFirestoreOwner: verified.isAdmin,
+        maskedChatId: cfg.maskedChatId || void 0
+      });
+    } catch (err) {
+      return res.status(401).json({ ok: false, message: err?.message || "Invalid session token." });
+    }
+  });
+  app.post("/api/admin-otp/send", async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization || "";
+      if (!authHeader.startsWith("Bearer ") || authHeader.length < 20) {
+        return res.status(401).json({ ok: false, configured: false, message: "Please sign in with Google or Email first." });
+      }
+      const verified = await verifyFirebaseIdToken(authHeader.slice("Bearer ".length).trim());
+      const result = await sendAdminTelegramOtp({
+        uid: verified.uid,
+        email: verified.email || "user",
+        requestOrigin: resolveRequestOrigin(req)
+      });
+      return res.status(result.httpStatus).json({
+        ok: result.ok,
+        configured: result.configured,
+        challengeId: result.challengeId,
+        expiresInMs: result.expiresInMs,
+        resendCooldownMs: result.resendCooldownMs,
+        maskedChatId: result.maskedChatId,
+        isFirestoreOwner: verified.isAdmin,
+        errorCode: result.errorCode,
+        message: result.message
+      });
+    } catch (err) {
+      return res.status(401).json({
+        ok: false,
+        configured: false,
+        message: err?.message || "Unable to verify sign-in session for OTP."
+      });
+    }
+  });
+  app.post("/api/admin-otp/verify", async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization || "";
+      if (!authHeader.startsWith("Bearer ") || authHeader.length < 20) {
+        return res.status(401).json({ ok: false, verified: false, message: "Please sign in with Google or Email first." });
+      }
+      const verified = await verifyFirebaseIdToken(authHeader.slice("Bearer ".length).trim());
+      const body = req.body || {};
+      const result = verifyAdminTelegramOtp({
+        uid: verified.uid,
+        email: verified.email || "user",
+        challengeId: typeof body.challengeId === "string" ? body.challengeId : "",
+        otp: typeof body.otp === "string" ? body.otp : "",
+        requestOrigin: resolveRequestOrigin(req)
+      });
+      return res.status(result.httpStatus).json({
+        ok: result.ok,
+        verified: result.verified,
+        otpSessionToken: result.otpSessionToken,
+        isFirestoreOwner: verified.isAdmin,
+        attemptsLeft: result.attemptsLeft,
+        errorCode: result.errorCode,
+        message: result.message
+      });
+    } catch (err) {
+      return res.status(401).json({
+        ok: false,
+        verified: false,
+        message: err?.message || "Unable to verify Telegram OTP."
+      });
+    }
+  });
+  app.post("/api/admin-otp/direct-send", async (req, res) => {
+    try {
+      const clientIp = (req.headers["x-forwarded-for"]?.toString().split(",")[0] || req.ip || "local").trim();
+      const result = await sendDirectAdminTelegramOtp({
+        clientIp,
+        requestOrigin: resolveRequestOrigin(req)
+      });
+      return res.status(result.httpStatus).json({
+        ok: result.ok,
+        configured: result.configured,
+        challengeId: result.challengeId,
+        expiresInMs: result.expiresInMs,
+        resendCooldownMs: result.resendCooldownMs,
+        maskedChatId: result.maskedChatId,
+        errorCode: result.errorCode,
+        message: result.message
+      });
+    } catch (err) {
+      return res.status(500).json({
+        ok: false,
+        configured: false,
+        message: err?.message || "Unable to send Telegram OTP right now."
+      });
+    }
+  });
+  app.post("/api/admin-otp/direct-verify", (req, res) => {
+    try {
+      const clientIp = (req.headers["x-forwarded-for"]?.toString().split(",")[0] || req.ip || "local").trim();
+      const body = req.body || {};
+      const result = verifyDirectAdminTelegramOtp({
+        clientIp,
+        challengeId: typeof body.challengeId === "string" ? body.challengeId : "",
+        otp: typeof body.otp === "string" ? body.otp : "",
+        requestOrigin: resolveRequestOrigin(req)
+      });
+      return res.status(result.httpStatus).json({
+        ok: result.ok,
+        verified: result.verified,
+        otpSessionToken: result.otpSessionToken,
+        email: "sohan647644@gmail.com",
+        attemptsLeft: result.attemptsLeft,
+        errorCode: result.errorCode,
+        message: result.message
+      });
+    } catch (err) {
+      return res.status(500).json({
+        ok: false,
+        verified: false,
+        message: err?.message || "Unable to verify Telegram OTP."
+      });
+    }
+  });
+  app.get("/api/bongopay/config", (_req, res) => {
+    const cfg = getBongoPayConfig();
+    res.json({
+      enabled: cfg.configured,
+      baseUrl: cfg.baseUrl
+    });
+  });
+  app.post("/api/bongopay/create-payment", async (req, res) => {
+    try {
+      const body = req.body || {};
+      const amount = Number(body.amount);
+      const orderId = typeof body.order_id === "string" && body.order_id.trim() ? body.order_id.trim().slice(0, 64) : `ORD-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      const result = await createBongoPayPayment({
+        amount,
+        currency: body.currency === "INR" ? "INR" : "BDT",
+        orderId,
+        customerName: typeof body.customerName === "string" ? body.customerName : "Customer",
+        description: typeof body.description === "string" ? body.description : "FF YT SHOP Panel Order",
+        baseOrigin: resolveRequestOrigin(req),
+        methodHint: typeof body.paymentMethod === "string" ? body.paymentMethod : void 0
+      });
+      return res.status(result.httpStatus).json({
+        ok: result.ok,
+        checkout_url: result.checkoutUrl,
+        invoice_id: result.invoiceId,
+        order_id: result.orderId,
+        errorCode: result.errorCode,
+        message: result.error
+      });
+    } catch (err) {
+      return res.status(500).json({
+        ok: false,
+        message: err?.message || "Unable to initiate BongoPay checkout."
+      });
+    }
+  });
+  app.post("/api/bongopay/verify-payment", async (req, res) => {
+    try {
+      const body = req.body || {};
+      const result = await verifyBongoPayPayment({
+        invoiceId: typeof body.invoice_id === "string" ? body.invoice_id : void 0,
+        orderId: typeof body.order_id === "string" ? body.order_id : void 0
+      });
+      return res.status(result.httpStatus).json(result);
+    } catch (err) {
+      return res.status(500).json({
+        ok: false,
+        verified: false,
+        error: err?.message || "Unable to verify BongoPay payment."
+      });
+    }
+  });
+  app.post("/api/bongopay-webhook", (req, res) => {
+    try {
+      const rawBody = JSON.stringify(req.body || {});
+      const timestamp = req.get("x-bongopay-timestamp") || "";
+      const signature = req.get("x-bongopay-signature") || "";
+      const cfg = getBongoPayConfig();
+      if (cfg.webhookSecret && !verifyBongoPayWebhookSignature(rawBody, timestamp, signature)) {
+        return res.status(401).json({ received: false, error: "Invalid webhook signature." });
+      }
+      return res.json({ received: true });
+    } catch {
+      return res.status(400).json({ received: false });
+    }
   });
   app.post("/api/payhub/create-order", async (req, res) => {
     try {
@@ -1733,6 +3303,106 @@ async function startServer() {
     }
     return res.json({ ok: true, normalizedTrxId: trxId.toUpperCase() });
   });
+  app.get("/api/supplier/env-status", async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization || "";
+      if (!authHeader.startsWith("Bearer ") || authHeader.length < 20) {
+        return res.status(401).json({ ok: false, error: "Authentication required." });
+      }
+      const verified = await verifyFirebaseIdToken(authHeader.slice(7));
+      if (!verified.isAdmin) {
+        return res.status(403).json({ ok: false, error: "Admin privileges required." });
+      }
+      return res.json({
+        ok: true,
+        configuredEnvVars: listConfiguredSupplierEnvVars(),
+        hasFirebaseServiceAccount: hasServiceAccountConfigured()
+      });
+    } catch (err) {
+      return res.status(401).json({ ok: false, error: err?.message || "Unauthorized request." });
+    }
+  });
+  app.post("/api/supplier/test", async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization || "";
+      if (!authHeader.startsWith("Bearer ") || authHeader.length < 20) {
+        return res.status(401).json({ ok: false, error: "Admin authentication required." });
+      }
+      const verified = await verifyFirebaseIdToken(authHeader.slice(7));
+      if (!verified.isAdmin) {
+        return res.status(403).json({ ok: false, error: "Admin privileges required." });
+      }
+      const body = req.body || {};
+      const provider = body.provider && typeof body.provider === "object" ? body.provider : {};
+      const overrideApiKey = typeof body.apiKey === "string" ? body.apiKey : void 0;
+      const checkBalance = Boolean(body.checkBalance);
+      const result = await testSupplierConnection({
+        provider,
+        overrideApiKey,
+        checkBalance
+      });
+      return res.status(result.ok ? 200 : 400).json(result);
+    } catch (err) {
+      console.error("[Supplier Test Route Error]:", err);
+      return res.status(500).json({
+        ok: false,
+        latencyMs: 0,
+        keys: [],
+        error: err?.message || "Unable to test supplier API connection."
+      });
+    }
+  });
+  app.post("/api/supplier/buy-key", async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization || "";
+      if (!authHeader.startsWith("Bearer ") || authHeader.length < 20) {
+        return res.status(401).json({ ok: false, error: "Authentication required." });
+      }
+      const verified = await verifyFirebaseIdToken(authHeader.slice(7));
+      const body = req.body || {};
+      const orderDocId = typeof body.orderDocId === "string" ? body.orderDocId.trim() : "";
+      const orderId = typeof body.orderId === "string" ? body.orderId.trim() : orderDocId;
+      const gameId = typeof body.gameId === "string" ? body.gameId.trim() : "";
+      const packageId = typeof body.packageId === "string" ? body.packageId.trim() : "";
+      const supplierApiId = typeof body.supplierApiId === "string" ? body.supplierApiId.trim() : "";
+      const quantity = Number(body.quantity) || 1;
+      if (!orderDocId || !gameId || !packageId || !supplierApiId) {
+        return res.status(400).json({
+          ok: false,
+          latencyMs: 0,
+          keys: [],
+          error: "Missing required order or supplier API mapping fields."
+        });
+      }
+      const result = await buyKeyFromSupplier({
+        orderDocId,
+        orderId,
+        userId: verified.uid,
+        customerEmail: verified.email,
+        gameId,
+        gameName: typeof body.gameName === "string" ? body.gameName : void 0,
+        packageId,
+        packageName: typeof body.packageName === "string" ? body.packageName : void 0,
+        duration: typeof body.duration === "string" ? body.duration : void 0,
+        quantity,
+        supplierApiId,
+        supplierProductCode: typeof body.supplierProductCode === "string" ? body.supplierProductCode : void 0,
+        supplierDurationCode: typeof body.supplierDurationCode === "string" ? body.supplierDurationCode : void 0,
+        isAdminCaller: verified.isAdmin,
+        // Never allow non-admin callers to inject arbitrary endpoints/API keys
+        adminProviderOverride: verified.isAdmin && body.providerOverride && typeof body.providerOverride === "object" ? body.providerOverride : void 0
+      });
+      return res.status(result.ok ? 200 : 400).json(result);
+    } catch (err) {
+      console.error("[Supplier Buy-Key Route Error]:", err);
+      return res.status(500).json({
+        ok: false,
+        latencyMs: 0,
+        keys: [],
+        error: err?.message || "Unable to purchase key from supplier API."
+      });
+    }
+  });
   if (!IS_PROD) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -1740,10 +3410,10 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path2.resolve(__dirname, "dist");
+    const distPath = path3.resolve(__dirname, "dist");
     app.use(express.static(distPath));
     app.get("*", (_req, res) => {
-      res.sendFile(path2.join(distPath, "index.html"));
+      res.sendFile(path3.join(distPath, "index.html"));
     });
   }
   app.listen(PORT, "0.0.0.0", () => {

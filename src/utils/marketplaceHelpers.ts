@@ -53,13 +53,18 @@ export function getProductStockSummary(game: Game): ProductStockSummary {
   let inStockPackageCount = 0;
   let keyTrackedCount = 0;
   let keySum = 0;
+  let hasActiveSupplierApi = false;
 
   for (const pkg of packages) {
     const eligibility = checkPackagePurchaseEligibility(pkg, 1, game.productType);
+    const isApiPkg = pkg.fulfillmentMode === 'supplier_api' && Boolean(pkg.supplierApiId?.trim());
     if (eligibility.eligible) {
       inStockPackageCount += 1;
+      if (isApiPkg) {
+        hasActiveSupplierApi = true;
+      }
     }
-    if (typeof pkg.availableKeysCount === 'number' && Number.isFinite(pkg.availableKeysCount)) {
+    if (!isApiPkg && typeof pkg.availableKeysCount === 'number' && Number.isFinite(pkg.availableKeysCount)) {
       keyTrackedCount += 1;
       keySum += Math.max(0, pkg.availableKeysCount);
     }
@@ -68,13 +73,13 @@ export function getProductStockSummary(game: Game): ProductStockSummary {
   const isOutOfStock = inStockPackageCount === 0;
   const totalAvailableKeys = keyTrackedCount > 0 ? keySum : null;
 
-  let stockLabel = 'In Stock';
+  let stockLabel = 'Instant Delivery';
   if (isOutOfStock) {
-    stockLabel = 'Out of Stock';
-  } else if (totalAvailableKeys !== null) {
-    stockLabel = `In Stock · ${totalAvailableKeys} ${totalAvailableKeys === 1 ? 'Key' : 'Keys'}`;
+    stockLabel = 'Paused';
+  } else if (hasActiveSupplierApi) {
+    stockLabel = 'Instant Auto API';
   } else {
-    stockLabel = `In Stock · ${inStockPackageCount} ${inStockPackageCount === 1 ? 'Plan' : 'Plans'}`;
+    stockLabel = `Live Delivery · ${inStockPackageCount} ${inStockPackageCount === 1 ? 'Plan' : 'Plans'}`;
   }
 
   return {

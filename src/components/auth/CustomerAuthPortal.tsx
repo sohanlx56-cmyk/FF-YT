@@ -2,15 +2,17 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useOrder } from '../../context/OrderContext';
 import { useAdmin } from '../../context/AdminContext';
-import { 
-  Gamepad2, 
-  Mail, 
-  Lock, 
-  Phone, 
+import {
+  Gamepad2,
+  Mail,
+  Lock,
+  Phone,
   AlertCircle,
   Eye,
-  EyeOff
+  EyeOff,
+  ShieldCheck,
 } from 'lucide-react';
+import { OFFICIAL_PAYMENT_LOGOS } from '../../utils/paymentLogos';
 
 interface CustomerAuthPortalProps {
   onSuccessRedirect?: () => void;
@@ -40,16 +42,14 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
 
   const brandPrefix = siteSettings.brandPrefix || '2XE';
   const brandHighlight = siteSettings.brandHighlight || 'SHOP';
-  const primaryColor = siteSettings.theme?.primaryColor || '#00F0FF';
-  const accentColor = siteSettings.theme?.accentColor || '#3B82F6';
-  const authSubtitle = siteSettings.authSubtitle || 'Premium Digital Panel, Software & Gaming Services';
+  const authSubtitle = siteSettings.authSubtitle || 'Trusted Digital Panel, License Key & Top-Up Store';
 
   // Login Form
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPhone, setLoginPhone] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
 
-  // Registration Form (Mandatory fields: First Name, Last Name, Username, Email, Phone Number, Password, Confirm Password)
+  // Registration Form
   const [regFirstName, setRegFirstName] = useState('');
   const [regLastName, setRegLastName] = useState('');
   const [regUsername, setRegUsername] = useState('');
@@ -62,7 +62,10 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
     e.preventDefault();
     setErrorMessage('');
 
-    const targetEmail = loginMethod === 'email' ? loginEmail.trim() : `${loginPhone.trim().replace(/[^0-9]/g, '')}@2xeshop.phone`;
+    const targetEmail =
+      loginMethod === 'email'
+        ? loginEmail.trim()
+        : `${loginPhone.trim().replace(/[^0-9]/g, '')}@2xeshop.phone`;
     if (!targetEmail || !loginPassword) {
       const err = 'Please provide your credentials.';
       setErrorMessage(err);
@@ -72,7 +75,7 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
 
     const res = await login(targetEmail, loginPassword);
     if (res.success) {
-      showToast('success', 'Login Successful!', 'Welcome back to 2XESHOP!');
+      showToast('success', 'Login Successful!', `Welcome back to ${brandPrefix}${brandHighlight}!`);
       onSuccessRedirect?.();
     } else {
       const err = res.error || 'Invalid credentials or user not found.';
@@ -117,7 +120,7 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
     });
 
     if (res.success) {
-      showToast('success', 'Registration Successful! Welcome to 2XESHOP', 'Your customer dashboard is ready.');
+      showToast('success', `Registration Successful! Welcome to ${brandPrefix}${brandHighlight}`, 'Your customer dashboard is ready.');
       onSuccessRedirect?.();
     } else {
       const err = res.error || 'Registration failed. Email or username might already exist.';
@@ -143,54 +146,48 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
   };
 
   return (
-    <div className="min-h-[85vh] flex items-center justify-center px-4 py-8 relative">
-      {/* Background ambient glow */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-cyan-600/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-purple-600/10 rounded-full blur-3xl pointer-events-none" />
+    <div className="min-h-[85vh] flex items-center justify-center px-4 py-10 relative">
+      {/* Subtle bright studio washes */}
+      <div className="absolute top-12 left-1/2 -translate-x-1/2 w-[520px] h-[320px] bg-blue-100/70 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-10 right-10 w-80 h-80 bg-emerald-100/50 rounded-full blur-3xl pointer-events-none" />
 
-      <div
-        className="w-full max-w-md glass-floating rounded-2xl p-6 sm:p-8 relative z-10 overflow-hidden animate-gaming-enter"
-        style={{ borderColor: `${primaryColor}4D` }}
-      >
-        {/* Top ambient highlight line */}
-        <div
-          className="absolute top-0 left-0 right-0 h-[2px]"
-          style={{ background: `linear-gradient(to right, transparent, ${primaryColor}, transparent)` }}
-        />
-        
-        {/* Brand header */}
+      <div className="w-full max-w-md bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 relative z-10 shadow-[0_20px_50px_rgba(15,23,42,0.08)] overflow-hidden animate-gaming-enter">
+        {/* Top Royal-Blue Accent Bar */}
+        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-600 via-sky-500 to-emerald-500" />
+
+        {/* Brand Header */}
         <div className="text-center mb-6">
-          <div
-            className="inline-flex items-center justify-center w-12 h-12 rounded-xl text-[#04101E] shadow-lg mb-3 overflow-hidden"
-            style={{ background: `linear-gradient(135deg, ${primaryColor}, ${accentColor})` }}
-          >
+          <div className="inline-flex items-center justify-center w-13 h-13 rounded-2xl bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-md shadow-blue-600/20 mb-3 overflow-hidden">
             {siteSettings.logoUrl ? (
               <img src={siteSettings.logoUrl} alt="Logo" className="w-full h-full object-cover" />
             ) : (
               <Gamepad2 className="w-6 h-6" />
             )}
           </div>
-          <h1 className="font-display text-xl sm:text-2xl font-black text-white tracking-wider">
+          <h1 className="font-display text-2xl font-black text-slate-900 tracking-tight">
             {brandPrefix}
-            <span style={{ color: primaryColor }}>{brandHighlight}</span>
+            <span className="text-blue-600">{brandHighlight}</span>
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
-            {authSubtitle}
-          </p>
+          <p className="text-xs text-slate-500 mt-1">{authSubtitle}</p>
+
+          <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-700">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Verified Secure Storefront</span>
+          </div>
         </div>
 
-        {/* Tab switcher: Login vs Register */}
-        <div className="grid grid-cols-2 p-1 bg-[#060A15] rounded-xl border border-[#1A2542] mb-6">
+        {/* Tab Switcher */}
+        <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-xl border border-slate-200 mb-5">
           <button
             type="button"
             onClick={() => {
               setActiveTab('login');
               setErrorMessage('');
             }}
-            className={`py-2.5 text-xs font-extrabold uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
+            className={`py-2.5 text-xs font-extrabold uppercase tracking-wide rounded-lg transition-all cursor-pointer ${
               activeTab === 'login'
-                ? 'bg-[#00D8F5] text-[#04101E]'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-white text-blue-700 shadow-xs border border-slate-200/80'
+                : 'text-slate-500 hover:text-slate-800'
             }`}
           >
             Login
@@ -201,10 +198,10 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
               setActiveTab('register');
               setErrorMessage('');
             }}
-            className={`py-2.5 text-xs font-extrabold uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
+            className={`py-2.5 text-xs font-extrabold uppercase tracking-wide rounded-lg transition-all cursor-pointer ${
               activeTab === 'register'
-                ? 'bg-[#00D8F5] text-[#04101E]'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-white text-blue-700 shadow-xs border border-slate-200/80'
+                : 'text-slate-500 hover:text-slate-800'
             }`}
           >
             Register
@@ -213,18 +210,18 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
 
         {/* Error Notice */}
         {errorMessage && (
-          <div className="mb-4 p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-red-300 text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+          <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2 font-medium">
+            <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
             <span>{errorMessage}</span>
           </div>
         )}
 
-        {/* Google Sign-in Option (Screenshots 2 & 9) */}
+        {/* Google Sign-In Button */}
         <button
           type="button"
           onClick={handleGoogleAuth}
           disabled={isLoading}
-          className="w-full py-3 px-4 rounded-2xl bg-white hover:bg-gray-100 text-gray-800 font-bold text-xs sm:text-sm flex items-center justify-center gap-3 shadow-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-60 mb-5"
+          className="w-full py-3 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-bold text-xs sm:text-sm flex items-center justify-center gap-3 shadow-xs transition-all active:scale-[0.99] cursor-pointer disabled:opacity-60 mb-5"
         >
           <svg className="w-4 h-4" viewBox="0 0 24 24">
             <path
@@ -244,28 +241,28 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
               d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
             />
           </svg>
-          <span>{activeTab === 'login' ? 'Login with Google' : 'Register with Google'}</span>
+          <span>{activeTab === 'login' ? 'Continue with Google' : 'Register with Google'}</span>
         </button>
 
         {/* Divider */}
         <div className="relative my-4 text-center">
           <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-gray-800"></div>
+            <div className="w-full border-t border-slate-200" />
           </div>
-          <span className="relative px-3 bg-[#101426] text-[11px] text-gray-500 font-medium">
-            Or sign in with credentials
+          <span className="relative px-3 bg-white text-[11px] text-slate-500 font-medium">
+            Or continue with email / phone
           </span>
         </div>
 
         {/* LOGIN FORM */}
         {activeTab === 'login' && (
           <form onSubmit={handleLoginSubmit} className="space-y-4">
-            <div className="flex items-center justify-end space-x-2 text-[11px] text-gray-400">
+            <div className="flex items-center justify-end space-x-2 text-[11px] text-slate-500">
               <span>Sign in via:</span>
               <button
                 type="button"
                 onClick={() => setLoginMethod('email')}
-                className={`font-semibold transition-colors ${loginMethod === 'email' ? 'text-cyan-400' : 'hover:text-white'}`}
+                className={`font-bold transition-colors cursor-pointer ${loginMethod === 'email' ? 'text-blue-600' : 'hover:text-slate-900'}`}
               >
                 Email
               </button>
@@ -273,7 +270,7 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
               <button
                 type="button"
                 onClick={() => setLoginMethod('phone')}
-                className={`font-semibold transition-colors ${loginMethod === 'phone' ? 'text-cyan-400' : 'hover:text-white'}`}
+                className={`font-bold transition-colors cursor-pointer ${loginMethod === 'phone' ? 'text-blue-600' : 'hover:text-slate-900'}`}
               >
                 Phone
               </button>
@@ -281,60 +278,52 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
 
             {loginMethod === 'email' ? (
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">
-                  Email
-                </label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 absolute left-3.5 top-3.5 text-gray-500" />
+                  <Mail className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-400" />
                   <input
                     type="email"
                     required
-                    placeholder="Email"
+                    placeholder="you@example.com"
                     value={loginEmail}
                     onChange={e => setLoginEmail(e.target.value)}
-                    className="w-full pl-10 pr-4 py-3 rounded-2xl bg-[#090c16] border border-gray-700 text-white placeholder-gray-500 text-xs sm:text-sm focus:outline-none focus:border-blue-500"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-xs sm:text-sm focus:outline-none focus:bg-white focus:border-blue-500"
                   />
                 </div>
               </div>
             ) : (
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">
-                  Phone Number
-                </label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Phone Number</label>
                 <div className="relative">
-                  <Phone className="w-4 h-4 absolute left-3.5 top-3.5 text-gray-500" />
+                  <Phone className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-400" />
                   <input
                     type="tel"
                     required
                     placeholder="01XXXXXXXXX"
                     value={loginPhone}
                     onChange={e => setLoginPhone(e.target.value)}
-                    className="w-full pl-10 pr-4 py-3 rounded-2xl bg-[#090c16] border border-gray-700 text-white placeholder-gray-500 text-xs sm:text-sm focus:outline-none focus:border-blue-500 font-mono"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-xs sm:text-sm focus:outline-none focus:bg-white focus:border-blue-500 font-mono"
                   />
                 </div>
               </div>
             )}
 
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-semibold text-gray-300">
-                  Password
-                </label>
-              </div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
               <div className="relative">
-                <Lock className="w-4 h-4 absolute left-3.5 top-3.5 text-gray-500" />
+                <Lock className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-400" />
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
-                  placeholder="Password"
+                  placeholder="Enter your password"
                   value={loginPassword}
                   onChange={e => setLoginPassword(e.target.value)}
-                  className="w-full pl-10 pr-10 py-3 rounded-2xl bg-[#090c16] border border-gray-700 text-white placeholder-gray-500 text-xs sm:text-sm focus:outline-none focus:border-blue-500"
+                  className="w-full pl-10 pr-10 py-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-xs sm:text-sm focus:outline-none focus:bg-white focus:border-blue-500"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-3.5 text-gray-500 hover:text-gray-300"
+                  className="absolute right-3.5 top-3.5 text-slate-400 hover:text-slate-700 cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -344,20 +333,20 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm tracking-wide shadow-lg shadow-blue-950/50 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-60"
+              className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm tracking-wide shadow-md shadow-blue-600/20 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60"
             >
               {isLoading ? 'Signing in...' : 'Login'}
             </button>
 
-            <div className="text-center pt-2 text-xs text-gray-400">
-              New user to 2XESHOP?{' '}
+            <div className="text-center pt-1 text-xs text-slate-500">
+              New to {brandPrefix}{brandHighlight}?{' '}
               <button
                 type="button"
                 onClick={() => {
                   setActiveTab('register');
                   setErrorMessage('');
                 }}
-                className="font-bold text-blue-400 hover:underline"
+                className="font-bold text-blue-600 hover:underline cursor-pointer"
               >
                 Register Now
               </button>
@@ -365,107 +354,93 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
           </form>
         )}
 
-        {/* REGISTRATION FORM (Requirement 3: First Name, Last Name, Username, Email, Phone Number, Password, Confirm Password) */}
+        {/* REGISTRATION FORM */}
         {activeTab === 'register' && (
           <form onSubmit={handleRegisterSubmit} className="space-y-3">
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">
-                  First Name
-                </label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">First Name</label>
                 <input
                   type="text"
                   required
-                  placeholder="LX"
+                  placeholder="First name"
                   value={regFirstName}
                   onChange={e => setRegFirstName(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-[#090c16] border border-gray-700 text-white text-xs focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-xs focus:outline-none focus:bg-white focus:border-blue-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">
-                  Last Name
-                </label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Last Name</label>
                 <input
                   type="text"
                   required
-                  placeholder="Sohan"
+                  placeholder="Last name"
                   value={regLastName}
                   onChange={e => setRegLastName(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-[#090c16] border border-gray-700 text-white text-xs focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-xs focus:outline-none focus:bg-white focus:border-blue-500"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1">
-                Username
-              </label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Username</label>
               <input
                 type="text"
                 required
-                placeholder="e.g. lxsohan99"
+                placeholder="e.g. sohan99"
                 value={regUsername}
                 onChange={e => setRegUsername(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-[#090c16] border border-gray-700 text-white text-xs focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-xs focus:outline-none focus:bg-white focus:border-blue-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1">
-                Email Address
-              </label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Email Address</label>
               <input
                 type="email"
                 required
                 placeholder="email@domain.com"
                 value={regEmail}
                 onChange={e => setRegEmail(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-[#090c16] border border-gray-700 text-white text-xs focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-xs focus:outline-none focus:bg-white focus:border-blue-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1">
-                Phone Number (WhatsApp)
-              </label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Phone Number (WhatsApp)</label>
               <input
                 type="tel"
                 required
                 placeholder="017XXXXXXXX"
                 value={regPhone}
                 onChange={e => setRegPhone(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-[#090c16] border border-gray-700 text-white text-xs focus:outline-none focus:border-blue-500 font-mono"
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-xs focus:outline-none focus:bg-white focus:border-blue-500 font-mono"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">
-                  Password
-                </label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
                 <input
                   type="password"
                   required
                   placeholder="Min 6 chars"
                   value={regPassword}
                   onChange={e => setRegPassword(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-[#090c16] border border-gray-700 text-white text-xs focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-xs focus:outline-none focus:bg-white focus:border-blue-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">
-                  Confirm Password
-                </label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Confirm Password</label>
                 <input
                   type="password"
                   required
                   placeholder="Repeat pass"
                   value={regConfirmPassword}
                   onChange={e => setRegConfirmPassword(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-[#090c16] border border-gray-700 text-white text-xs focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-xs focus:outline-none focus:bg-white focus:border-blue-500"
                 />
               </div>
             </div>
@@ -473,12 +448,12 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm tracking-wide shadow-lg shadow-blue-950/50 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-60 mt-3"
+              className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm tracking-wide shadow-md shadow-blue-600/20 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60 mt-2"
             >
-              {isLoading ? 'Creating Account...' : 'Register & Open Dashboard'}
+              {isLoading ? 'Creating Account...' : 'Create Account'}
             </button>
 
-            <div className="text-center pt-2 text-xs text-gray-400">
+            <div className="text-center pt-1 text-xs text-slate-500">
               Already have an account?{' '}
               <button
                 type="button"
@@ -486,7 +461,7 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
                   setActiveTab('login');
                   setErrorMessage('');
                 }}
-                className="font-bold text-blue-400 hover:underline"
+                className="font-bold text-blue-600 hover:underline cursor-pointer"
               >
                 Login
               </button>
@@ -494,19 +469,26 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
           </form>
         )}
 
+        {/* Accepted Payments Trust Row */}
+        <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-center gap-2.5">
+          <img src={OFFICIAL_PAYMENT_LOGOS.bkash} alt="bKash" className="h-6 w-6 rounded-md object-cover border border-slate-200" />
+          <img src={OFFICIAL_PAYMENT_LOGOS.nagad} alt="Nagad" className="h-6 w-6 rounded-md object-cover border border-slate-200" />
+          <img src={OFFICIAL_PAYMENT_LOGOS.upi} alt="UPI / PhonePe" className="h-6 w-6 rounded-md object-cover border border-slate-200" />
+          <span className="text-[11px] font-semibold text-slate-500">Trusted Payments</span>
+        </div>
+
         {/* Guest Explore Option */}
         {onExploreGuest && (
-          <div className="mt-6 pt-5 border-t border-gray-800 text-center">
+          <div className="mt-3 text-center">
             <button
               type="button"
               onClick={onExploreGuest}
-              className="w-full py-2.5 px-3 rounded-xl bg-gray-900/60 hover:bg-gray-800 text-xs text-gray-400 hover:text-white transition-colors"
+              className="w-full py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
             >
               Browse Panel Catalog as Guest →
             </button>
           </div>
         )}
-
       </div>
     </div>
   );

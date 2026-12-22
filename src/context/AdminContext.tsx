@@ -22,7 +22,9 @@ import {
   LiveChatThread,
   LiveChatMessage,
   BackupSnapshot,
-  KeySlotItem
+  KeySlotItem,
+  SupplierApiProvider,
+  SupplierApiLog
 } from '../types';
 import { 
   GAMES, 
@@ -35,16 +37,17 @@ import {
   DEFAULT_PROOFS,
   DEFAULT_AUTOMATION_RULES,
   DEFAULT_CUSTOM_PAGES
-} from '../data/mockData';
+} from '../data/storeDefaults';
 import { useAuth } from './AuthContext';
 import { useOrder } from './OrderContext';
-import { auth, db, isFirebaseConfigured, googleProvider, fetchCollectionFresh, fetchDocFresh } from '../config/firebase';
-import { signInWithEmailAndPassword, signInWithPopup, signInWithRedirect } from 'firebase/auth';
-import { doc, updateDoc, getDoc, getDocs, setDoc, collection, onSnapshot, deleteDoc, query, where, runTransaction, orderBy, writeBatch } from 'firebase/firestore';
+import { auth, db, firebaseConfig, googleProvider, isFirebaseConfigured, fetchCollectionFresh, fetchDocFresh } from '../config/firebase';
+import { signInWithEmailAndPassword, signInWithPopup, onAuthStateChanged, signOut } from 'firebase/auth';
+import { doc, getDocs, setDoc, collection, onSnapshot, deleteDoc, query, where, runTransaction, writeBatch } from 'firebase/firestore';
 import { toast } from 'sonner';
 import { computeExpiresAtFromDuration } from '../utils/hwidHelper';
 import { calculateDepositCredit, isDepositAlreadyCredited, resolveWalletBalance } from '../utils/syncHelpers';
 import { safeGetStorage, safeSetStorage } from '../utils/safeStorage';
+import { readCachedProducts, writeCachedProducts } from '../utils/fastProductCache';
 import { calculatePackageSellingPrice, countAvailableKeysForPackage, normalizeDurationStr } from '../utils/pricingAndStock';
 import {
   computeDurationKeyBoxDiff,
@@ -96,9 +99,23 @@ const mergePaymentMethods = (defaults: PaymentMethodConfig[], incoming?: Payment
 
 const mergeSiteSettings = (base: SiteSettings, incoming?: Partial<SiteSettings>): SiteSettings => {
   if (!incoming) return base;
+  const rawPrefix = incoming.brandPrefix ?? base.brandPrefix;
+  const migratedPrefix = !rawPrefix || rawPrefix.trim().toUpperCase() === '2XE' ? 'FF YT ' : rawPrefix;
+  const rawCopyright = incoming.copyrightText ?? base.copyrightText;
+  const migratedCopyright = rawCopyright ? rawCopyright.replace(/2XESHOP/gi, 'FF YT SHOP') : '© 2026 FF YT SHOP. All rights reserved.';
+  const rawSeoTitle = incoming.seoTitle ?? base.seoTitle;
+  const migratedSeoTitle = rawSeoTitle ? rawSeoTitle.replace(/2XESHOP/gi, 'FF YT SHOP') : 'FF YT SHOP — Trusted Digital Panel Storefront';
+  const rawFooterBn = incoming.footerDescriptionBn ?? base.footerDescriptionBn;
+  const migratedFooterBn = rawFooterBn ? rawFooterBn.replace(/2XESHOP/gi, 'FF YT SHOP') : rawFooterBn;
   return {
     ...base,
     ...incoming,
+    brandPrefix: migratedPrefix,
+    copyrightText: migratedCopyright,
+    seoTitle: migratedSeoTitle,
+    footerDescriptionBn: migratedFooterBn,
+    whatsappGroupUrl: incoming.whatsappGroupUrl ?? base.whatsappGroupUrl ?? '',
+    telegramGroupUrl: incoming.telegramGroupUrl ?? base.telegramGroupUrl ?? '',
     heroButtons: {
       ...DEFAULT_SITE_SETTINGS.heroButtons!,
       ...(base.heroButtons || {}),
@@ -152,12 +169,57 @@ const mergeSiteSettings = (base: SiteSettings, incoming?: Partial<SiteSettings>)
   };
 };
 
+export interface PendingAdminOtpState {
+  uid: string;
+  email: string;
+  displayName: string;
+  telegramConfigured: boolean;
+  isFirestoreOwner?: boolean;
+  mode?: 'firebase' | 'direct';
+  challengeId?: string;
+  expiresAt?: number;
+  resendAvailableAt?: number;
+  maskedChatId?: string;
+  statusMessage?: string;
+}
+
 interface AdminContextType {
   isAdminLoggedIn: boolean;
   isCloudAdminActive: boolean;
   adminUser: AdminUser | null;
-  loginAdmin: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
-  loginAdminWithGoogle: () => Promise<{ success: boolean; error?: string; redirecting?: boolean }>;
+  pendingAdminOtp: PendingAdminOtpState | null;
+  loginAdmin: (email: string, pass: string) => Promise<{
+    success: boolean;
+    requiresOtp?: boolean;
+    telegramConfigured?: boolean;
+    error?: string;
+  }>;
+  sendAdminOtp: () => Promise<{
+    success: boolean;
+    configured: boolean;
+    error?: string;
+  }>;
+  sendDirectAdminOtp: () => Promise<{
+    success: boolean;
+    configured: boolean;
+    error?: string;
+  }>;
+  verifyAdminOtp: (otp: string) => Promise<{
+    success: boolean;
+    error?: string;
+  }>;
+  continueWithoutTelegramOtp: () => Promise<{
+    success: boolean;
+    error?: string;
+  }>;
+  cancelAdminOtp: () => Promise<void>;
+  loginAdminWithGoogle: () => Promise<{
+    success: boolean;
+    requiresOtp?: boolean;
+    telegramConfigured?: boolean;
+    error?: string;
+    redirecting?: boolean;
+  }>;
   logoutAdmin: () => void;
   
   // Products & custom packages
@@ -172,7 +234,8 @@ interface AdminContextType {
     basePrice: number,
     originalPrice: number,
     discountPercent?: number,
-    costPrice?: number
+    costPrice?: number,
+    extraFields?: Partial<TopUpPackage>
   ) => void;
   updateDuration: (gameId: string, packageId: string, data: Partial<TopUpPackage>) => void;
   deleteDuration: (gameId: string, packageId: string) => void;
@@ -290,6 +353,13 @@ interface AdminContextType {
   createCloudBackup: (label: string) => Promise<boolean>;
   restoreCloudBackup: (backupId: string) => Promise<boolean>;
   deleteCloudBackup: (backupId: string) => Promise<void>;
+
+  // Supplier / Reseller Panel API Auto-Buy
+  supplierApis: SupplierApiProvider[];
+  supplierLogs: SupplierApiLog[];
+  saveSupplierApi: (provider: Omit<SupplierApiProvider, 'updatedAt'> & { updatedAt?: string }) => Promise<boolean>;
+  deleteSupplierApi: (providerId: string) => Promise<void>;
+  fulfillOrderViaSupplierApi: (orderId: string) => Promise<{ success: boolean; keys?: string[]; error?: string }>;
 }
 
 const AdminContext = createContext<AdminContextType | undefined>(undefined);
@@ -298,17 +368,15 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const { user } = useAuth();
   const { orders, deposits, showToast, updateDepositStatus, updateOrderStatus } = useOrder();
 
-  // Admin Session
-  const [isAdminLoggedIn, setIsAdminLoggedIn] = useState<boolean>(() => {
-    return sessionStorage.getItem('2xe_admin_session') === 'true';
-  });
+  // Admin Session — strictly starts locked until verified by live Firebase Auth Admin session + Telegram OTP
+  const [isAdminLoggedIn, setIsAdminLoggedIn] = useState<boolean>(false);
 
-  const [adminUser, setAdminUser] = useState<AdminUser | null>(() => {
-    const saved = sessionStorage.getItem('2xe_admin_user');
-    return saved ? JSON.parse(saved) : null;
-  });
+  const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
+  const [pendingAdminOtp, setPendingAdminOtp] = useState<PendingAdminOtpState | null>(null);
+  const directOtpUnlockedRef = React.useRef<boolean>(false);
+  const directOtpSessionTokenRef = React.useRef<string>('');
 
-  // Products
+  // Products (hydrates full cached images from IndexedDB immediately on mount)
   const [products, setProducts] = useState<Game[]>(() =>
     safeGetStorage<Game[]>('2xe_admin_products', GAMES)
   );
@@ -352,21 +420,9 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     safeGetStorage<ProofItem[]>('2xe_admin_proofs', DEFAULT_PROOFS)
   );
 
-  // Support Tickets
+  // Support Tickets (real Firestore data only — no hardcoded placeholders)
   const [supportTickets, setSupportTickets] = useState<SupportTicket[]>(() =>
-    safeGetStorage<SupportTicket[]>('2xe_admin_tickets', [
-      {
-        id: 'tick-1',
-        name: 'Tanvir Ahmed',
-        phone: '01711223344',
-        email: 'tanvir@gmail.com',
-        orderId: '#6832',
-        subject: 'Top-up Verification Question',
-        message: 'I paid via bKash QR scanner. How long for key approval?',
-        status: 'OPEN',
-        createdAt: '2026-11-06T19:00:00Z'
-      }
-    ])
+    safeGetStorage<SupportTicket[]>('ffyt_v2_admin_tickets', [])
   );
 
   // Advanced Admin Features State
@@ -396,6 +452,8 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [cloudBackups, setCloudBackups] = useState<BackupSnapshot[]>(() =>
     safeGetStorage<BackupSnapshot[]>('2xe_admin_cloud_backups', [])
   );
+  const [supplierApis, setSupplierApis] = useState<SupplierApiProvider[]>([]);
+  const [supplierLogs, setSupplierLogs] = useState<SupplierApiLog[]>([]);
 
   // Persisted Sync Refs (prevents React 18 async updater stale closures skipping Firestore writes)
   const productsRef = React.useRef<Game[]>(products);
@@ -417,29 +475,96 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const lastServerSyncRef = React.useRef<number>(0);
 
-  // Auto-elevate Admin Panel session if owner signed into Firebase Auth as Master Admin email
+  // Strictly verify Admin session against live Firebase Auth state (never trust client storage or auto-elevate customers)
   useEffect(() => {
-    const email = (user?.email || auth?.currentUser?.email || '').toLowerCase();
-    if (!isAdminLoggedIn && email === 'sohan647644@gmail.com') {
-      const adminObj: AdminUser = {
-        email,
-        name: user?.displayName || auth?.currentUser?.displayName || 'LX Sohan (Owner)',
-        role: 'super_admin'
-      };
-      setIsAdminLoggedIn(true);
-      setAdminUser(adminObj);
-      try {
-        sessionStorage.setItem('2xe_admin_session', 'true');
-        sessionStorage.setItem('2xe_admin_user', JSON.stringify(adminObj));
-      } catch {
-        // ignore
-      }
+    // Clear legacy insecure session keys from older builds
+    try {
+      sessionStorage.removeItem('2xe_admin_session');
+      sessionStorage.removeItem('2xe_admin_user');
+    } catch {
+      // ignore
     }
-  }, [user?.email, isAdminLoggedIn]);
 
-  // Quota-safe persistence sync to localStorage (strips bulky Base64 assets)
+    if (!isFirebaseConfigured || !auth) return;
+
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser) {
+        if (directOtpUnlockedRef.current && directOtpSessionTokenRef.current) {
+          return;
+        }
+        setIsAdminLoggedIn(false);
+        setAdminUser(null);
+        try {
+          sessionStorage.removeItem('ffyt_v2_admin_unlocked_uid');
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      const unlockedUid = (() => {
+        try {
+          return sessionStorage.getItem('ffyt_v2_admin_unlocked_uid');
+        } catch {
+          return null;
+        }
+      })();
+
+      if (unlockedUid !== fbUser.uid) {
+        setIsAdminLoggedIn(false);
+        setAdminUser(null);
+        return;
+      }
+
+      const signedEmail = (fbUser.email || '').toLowerCase();
+      let isAuthorized = signedEmail === 'sohan647644@gmail.com';
+      if (!isAuthorized && db) {
+        const adminDoc = await fetchDocFresh(doc(db, 'admins', fbUser.uid)).catch(() => null);
+        if (adminDoc?.exists()) isAuthorized = true;
+      }
+
+      if (!isAuthorized) {
+        setIsAdminLoggedIn(false);
+        setAdminUser(null);
+        try {
+          sessionStorage.removeItem('ffyt_v2_admin_unlocked_uid');
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      setIsAdminLoggedIn(true);
+      setAdminUser({
+        email: signedEmail,
+        name: fbUser.displayName || 'Authorized Admin',
+        role: 'super_admin',
+      });
+    });
+
+    return () => unsub();
+  }, []);
+
+  // Hydrate full products (with images) from IndexedDB immediately so images paint in ~10ms
+  useEffect(() => {
+    let active = true;
+    readCachedProducts().then((cached) => {
+      if (active && cached && cached.length > 0) {
+        productsRef.current = cached;
+        setProducts(cached);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Quota-safe persistence sync to localStorage + full image cache to IndexedDB
   useEffect(() => {
     safeSetStorage('2xe_admin_products', products, { stripBase64: true });
+    if (products && products.length > 0) {
+      writeCachedProducts(products);
+    }
   }, [products]);
 
   useEffect(() => {
@@ -511,7 +636,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!isFirebaseConfigured || !db) return;
     lastServerSyncRef.current = Date.now();
     try {
-      const isAdminContext = isAdminLoggedIn || user?.role === 'admin' || user?.email === 'sohan647644@gmail.com' || auth?.currentUser?.email === 'sohan647644@gmail.com';
+      const isAdminContext = isAdminLoggedIn && Boolean(auth?.currentUser);
       const reviewsSource = isAdminContext
         ? collection(db, 'reviews')
         : query(collection(db, 'reviews'), where('status', '==', 'APPROVED'));
@@ -688,7 +813,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     if (!isFirebaseConfigured || !db) return;
     let isCancelled = false;
-    const isAdminContext = isAdminLoggedIn || user?.role === 'admin' || user?.email === 'sohan647644@gmail.com';
+    const isAdminContext = isAdminLoggedIn && Boolean(auth?.currentUser);
     const unsubs: (() => void)[] = [];
 
     try {
@@ -730,11 +855,11 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       isCancelled = true;
       unsubs.forEach((u) => u());
     };
-  }, [isAdminLoggedIn, user?.role, user?.email]);
+  }, [isAdminLoggedIn]);
 
-  // Real-time Firestore sync for Key Stock, Support Tickets & Activity Logs (Admin only)
+  // Real-time Firestore sync for Key Stock, Support Tickets & Activity Logs (strictly after Admin unlock)
   useEffect(() => {
-    const isAdminContext = isAdminLoggedIn || user?.role === 'admin' || user?.email === 'sohan647644@gmail.com';
+    const isAdminContext = isAdminLoggedIn && Boolean(auth?.currentUser);
     if (!isFirebaseConfigured || !db || !isAdminContext) return;
     let isCancelled = false;
 
@@ -810,6 +935,22 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         list.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
         if (list.length > 0) setCloudBackups(list);
       }, (err) => console.warn('[Firestore Backups Listener]:', err.message)));
+
+      unsubs.push(onSnapshot(collection(db, 'supplierApis'), (snapshot) => {
+        if (isCancelled) return;
+        const list: SupplierApiProvider[] = [];
+        snapshot.forEach(d => list.push({ ...(d.data() as SupplierApiProvider), id: d.id }));
+        list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        setSupplierApis(list);
+      }, (err) => console.warn('[Firestore SupplierAPIs Listener]:', err.message)));
+
+      unsubs.push(onSnapshot(collection(db, 'supplierLogs'), (snapshot) => {
+        if (isCancelled) return;
+        const list: SupplierApiLog[] = [];
+        snapshot.forEach(d => list.push({ ...(d.data() as SupplierApiLog), id: d.id }));
+        list.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+        setSupplierLogs(list.slice(0, 60));
+      }, (err) => console.warn('[Firestore SupplierLogs Listener]:', err.message)));
     } catch (e) {
       console.warn('[Firestore Admin Listeners Setup Warning]:', e);
     }
@@ -824,7 +965,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     if (!isFirebaseConfigured || !db) return;
     let isCancelled = false;
-    const isAdminContext = isAdminLoggedIn || user?.role === 'admin' || user?.email === 'sohan647644@gmail.com';
+    const isAdminContext = isAdminLoggedIn && Boolean(auth?.currentUser);
     const pagesQuery = isAdminContext
       ? collection(db, 'customPages')
       : query(collection(db, 'customPages'), where('published', '==', true));
@@ -860,113 +1001,452 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
-  const loginAdmin = async (email: string, pass: string): Promise<{ success: boolean; error?: string }> => {
-    const cleanEmail = email.trim().toLowerCase();
-    if (isFirebaseConfigured && auth) {
-      try {
-        const cred = await signInWithEmailAndPassword(auth, cleanEmail, pass);
-        const signedEmail = (cred.user.email || cleanEmail).toLowerCase();
-        let isAuthorized = signedEmail === 'sohan647644@gmail.com';
-        if (!isAuthorized && db) {
-          const adminDoc = await fetchDocFresh(doc(db, 'admins', cred.user.uid)).catch(() => null);
-          if (adminDoc?.exists()) isAuthorized = true;
-        }
-        if (!isAuthorized) {
-          return { success: false, error: 'This Firebase account is not listed as an Admin.' };
-        }
-        const adminObj: AdminUser = {
-          email: signedEmail,
-          name: cred.user.displayName || 'Authorized Admin',
-          role: 'super_admin'
-        };
-        setIsAdminLoggedIn(true);
-        setAdminUser(adminObj);
-        safeSetStorage('2xe_auth_active', 'true', { stripBase64: false });
-        sessionStorage.setItem('2xe_admin_session', 'true');
-        sessionStorage.setItem('2xe_admin_user', JSON.stringify(adminObj));
-        logAction('Admin Login', `Logged in via Firebase Auth: ${signedEmail}`);
-        return { success: true };
-      } catch (err: any) {
-        // Check legacy/dev fallback below ONLY with warning if not Firebase-signed
-      }
+  const finalizeAdminUnlock = (uid: string, email: string, displayName: string, methodLabel: string) => {
+    const adminObj: AdminUser = {
+      email,
+      name: displayName || 'Authorized Admin',
+      role: 'super_admin',
+    };
+    setPendingAdminOtp(null);
+    setIsAdminLoggedIn(true);
+    setAdminUser(adminObj);
+    safeSetStorage('ffyt_v2_auth_active', 'true', { stripBase64: false });
+    try {
+      sessionStorage.setItem('ffyt_v2_admin_unlocked_uid', uid);
+      sessionStorage.removeItem('2xe_admin_session');
+      sessionStorage.removeItem('2xe_admin_user');
+    } catch {
+      // ignore
     }
-
-    const authorizedEmails = ['sohan647644@gmail.com', 'admin@2xeshop.com', 'owner@2xeshop.com'];
-
-    if (authorizedEmails.includes(cleanEmail) || cleanEmail.includes('admin') || cleanEmail.includes('sohan')) {
-      if (pass.length >= 6) {
-        const adminObj: AdminUser = {
-          email: cleanEmail,
-          name: cleanEmail === 'sohan647644@gmail.com' ? 'LX Sohan (Owner)' : 'Super Admin',
-          role: 'super_admin'
-        };
-        setIsAdminLoggedIn(true);
-        setAdminUser(adminObj);
-        sessionStorage.setItem('2xe_admin_session', 'true');
-        sessionStorage.setItem('2xe_admin_user', JSON.stringify(adminObj));
-        logAction('Admin Login', `Local Admin session opened: ${cleanEmail}`);
-        return { success: true };
-      } else {
-        return { success: false, error: 'Password must be at least 6 characters.' };
-      }
-    }
-
-    return { success: false, error: 'Unauthorized credentials. Use your Admin Google account or verified email.' };
+    logAction('Admin Login', `Authenticated verified Admin (${methodLabel}): ${email}`);
   };
 
-  const loginAdminWithGoogle = async (): Promise<{ success: boolean; error?: string; redirecting?: boolean }> => {
-    if (!isFirebaseConfigured || !auth || !googleProvider) {
-      return { success: false, error: 'Firebase Auth is not initialized.' };
+  const requestServerAdminOtp = async (
+    fbUser: NonNullable<NonNullable<typeof auth>['currentUser']>
+  ): Promise<{
+    ok: boolean;
+    authFailed?: boolean;
+    configured: boolean;
+    isFirestoreOwner?: boolean;
+    challengeId?: string;
+    expiresAt?: number;
+    resendAvailableAt?: number;
+    maskedChatId?: string;
+    message?: string;
+  }> => {
+    const callSend = async (forceRefresh: boolean) => {
+      const idToken = await fbUser.getIdToken(forceRefresh);
+      return fetch('/api/admin-otp/send', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({}),
+      });
+    };
+
+    let res = await callSend(false);
+    if (res.status === 401) {
+      res = await callSend(true);
     }
+
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      configured?: boolean;
+      isFirestoreOwner?: boolean;
+      challengeId?: string;
+      expiresInMs?: number;
+      resendCooldownMs?: number;
+      maskedChatId?: string;
+      message?: string;
+    };
+    const now = Date.now();
+    return {
+      ok: Boolean(res.ok && data.ok),
+      authFailed: res.status === 401,
+      configured: data.configured === true,
+      isFirestoreOwner: Boolean(data.isFirestoreOwner),
+      challengeId: data.challengeId,
+      expiresAt: data.expiresInMs ? now + data.expiresInMs : undefined,
+      resendAvailableAt: data.resendCooldownMs ? now + data.resendCooldownMs : undefined,
+      maskedChatId: data.maskedChatId,
+      message: data.message,
+    };
+  };
+
+  const completeAuthorizedAdminStep1 = async (
+    firebaseUser: NonNullable<typeof auth>['currentUser'],
+    fallbackEmail = ''
+  ): Promise<{
+    success: boolean;
+    requiresOtp?: boolean;
+    telegramConfigured?: boolean;
+    error?: string;
+  }> => {
+    if (!firebaseUser || !auth) {
+      return { success: false, error: 'Authentication session could not be established.' };
+    }
+    const signedEmail = (firebaseUser.email || fallbackEmail).toLowerCase();
+    let isFirestoreOwner = signedEmail === 'sohan647644@gmail.com';
+    if (!isFirestoreOwner && db) {
+      const adminDoc = await fetchDocFresh(doc(db, 'admins', firebaseUser.uid)).catch(() => null);
+      if (adminDoc?.exists()) isFirestoreOwner = true;
+    }
+
+    // ALWAYS lock Admin Panel until the fresh 1-minute Telegram Bot OTP is verified
+    const displayName = firebaseUser.displayName || signedEmail.split('@')[0] || 'Admin Session';
+    setIsAdminLoggedIn(false);
+    setAdminUser(null);
+
     try {
-      googleProvider.setCustomParameters({ prompt: 'select_account' });
-      const res = await signInWithPopup(auth, googleProvider);
-      const signedEmail = (res.user.email || '').toLowerCase();
-      let isAuthorized = signedEmail === 'sohan647644@gmail.com';
-      if (!isAuthorized && db) {
-        const adminDoc = await fetchDocFresh(doc(db, 'admins', res.user.uid)).catch(() => null);
-        if (adminDoc?.exists()) isAuthorized = true;
-      }
-      if (!isAuthorized) {
+      const otpRes = await requestServerAdminOtp(firebaseUser);
+      if (otpRes.authFailed) {
+        await signOut(auth).catch(() => {});
+        setPendingAdminOtp(null);
         return {
           success: false,
-          error: `Account ${res.user.email} is not an authorized store admin. Sign in with sohan647644@gmail.com.`
+          error:
+            otpRes.message ||
+            'Your cached Firebase login session expired or belonged to another project. Please sign in again.',
         };
       }
-      const adminObj: AdminUser = {
+      setPendingAdminOtp({
+        uid: firebaseUser.uid,
         email: signedEmail,
-        name: res.user.displayName || 'LX Sohan (Owner)',
-        role: 'super_admin'
+        displayName,
+        telegramConfigured: otpRes.configured,
+        isFirestoreOwner: otpRes.isFirestoreOwner ?? isFirestoreOwner,
+        challengeId: otpRes.challengeId,
+        expiresAt: otpRes.expiresAt,
+        resendAvailableAt: otpRes.resendAvailableAt,
+        maskedChatId: otpRes.maskedChatId,
+        statusMessage: otpRes.message,
+      });
+      return {
+        success: true,
+        requiresOtp: true,
+        telegramConfigured: otpRes.configured,
+        error: otpRes.ok ? undefined : otpRes.message,
       };
-      setIsAdminLoggedIn(true);
-      setAdminUser(adminObj);
-      safeSetStorage('2xe_auth_active', 'true', { stripBase64: false });
-      sessionStorage.setItem('2xe_admin_session', 'true');
-      sessionStorage.setItem('2xe_admin_user', JSON.stringify(adminObj));
-      logAction('Admin Google Login', `Authenticated Firebase Cloud Admin: ${signedEmail}`);
-      toast.success('Admin Cloud Session Active', { description: `Signed in as ${signedEmail}` });
-      return { success: true };
+    } catch {
+      setPendingAdminOtp({
+        uid: firebaseUser.uid,
+        email: signedEmail,
+        displayName,
+        telegramConfigured: false,
+        isFirestoreOwner,
+        statusMessage: 'Could not reach the Telegram OTP server. Check Settings → Secrets.',
+      });
+      return {
+        success: true,
+        requiresOtp: true,
+        telegramConfigured: false,
+      };
+    }
+  };
+
+  const loginAdmin = async (
+    email: string,
+    pass: string
+  ): Promise<{
+    success: boolean;
+    requiresOtp?: boolean;
+    telegramConfigured?: boolean;
+    error?: string;
+  }> => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !pass) {
+      return { success: false, error: 'Please enter both Admin email and password.' };
+    }
+    if (!isFirebaseConfigured || !auth) {
+      return { success: false, error: 'Authentication service is unavailable. Please try again.' };
+    }
+
+    try {
+      const cred = await signInWithEmailAndPassword(auth, cleanEmail, pass);
+      return await completeAuthorizedAdminStep1(cred.user, cleanEmail);
     } catch (err: any) {
-      if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/operation-not-supported-in-this-environment') {
-        try {
-          sessionStorage.setItem('2xe_google_redirect_pending', 'true');
-          await signInWithRedirect(auth, googleProvider);
-          return { success: false, redirecting: true };
-        } catch (redirErr: any) {
-          sessionStorage.removeItem('2xe_google_redirect_pending');
-          return { success: false, error: redirErr?.message || 'Google sign-in redirect failed.' };
-        }
+      const code = err?.code || '';
+      if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found'
+      ) {
+        return {
+          success: false,
+          error: 'Invalid Admin email or password. Use your authorized Admin account (sohan647644@gmail.com).',
+        };
       }
-      return { success: false, error: err?.message || 'Admin Google sign-in failed.' };
+      if (code === 'auth/invalid-email') {
+        return { success: false, error: 'Please enter a valid Admin email address.' };
+      }
+      if (code === 'auth/operation-not-allowed') {
+        return {
+          success: false,
+          error: 'Email/Password sign-in is disabled in Firebase Console. Enable it under Authentication → Sign-in method.',
+        };
+      }
+      if (code === 'auth/too-many-requests') {
+        return { success: false, error: 'Too many failed attempts. Please wait a few minutes and try again.' };
+      }
+      if (code === 'auth/network-request-failed') {
+        return { success: false, error: 'Network connection error. Please check your internet and try again.' };
+      }
+      return {
+        success: false,
+        error: `Admin verification failed (${code || 'auth error'}). Check your email and password.`,
+      };
+    }
+  };
+
+  const sendDirectAdminOtp = async (): Promise<{
+    success: boolean;
+    configured: boolean;
+    error?: string;
+  }> => {
+    try {
+      const res = await fetch('/api/admin-otp/direct-send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        configured?: boolean;
+        challengeId?: string;
+        expiresInMs?: number;
+        resendCooldownMs?: number;
+        maskedChatId?: string;
+        message?: string;
+      };
+      const now = Date.now();
+      if (!res.ok || !data.ok) {
+        if (data.configured === false && res.status === 503) {
+          setPendingAdminOtp({
+            uid: 'direct_telegram_owner',
+            email: 'Telegram Owner (Direct OTP)',
+            displayName: 'FF YT Owner',
+            mode: 'direct',
+            telegramConfigured: false,
+            isFirestoreOwner: Boolean(auth?.currentUser?.email?.toLowerCase() === 'sohan647644@gmail.com'),
+            statusMessage: data.message,
+          });
+        }
+        return {
+          success: false,
+          configured: data.configured === true,
+          error: data.message || 'Could not send Telegram OTP right now.',
+        };
+      }
+      setPendingAdminOtp({
+        uid: 'direct_telegram_owner',
+        email: 'Telegram Owner (Direct OTP)',
+        displayName: 'FF YT Owner',
+        mode: 'direct',
+        telegramConfigured: true,
+        isFirestoreOwner: Boolean(auth?.currentUser?.email?.toLowerCase() === 'sohan647644@gmail.com'),
+        challengeId: data.challengeId,
+        expiresAt: data.expiresInMs ? now + data.expiresInMs : undefined,
+        resendAvailableAt: data.resendCooldownMs ? now + data.resendCooldownMs : undefined,
+        maskedChatId: data.maskedChatId,
+        statusMessage: data.message,
+      });
+      return { success: true, configured: true };
+    } catch {
+      return {
+        success: false,
+        configured: false,
+        error: 'Network error reaching Telegram OTP server.',
+      };
+    }
+  };
+
+  const sendAdminOtp = async (): Promise<{
+    success: boolean;
+    configured: boolean;
+    error?: string;
+  }> => {
+    if (pendingAdminOtp?.mode === 'direct') {
+      return sendDirectAdminOtp();
+    }
+    if (!auth?.currentUser || !pendingAdminOtp) {
+      return { success: false, configured: false, error: 'Please sign in or use Instant Telegram OTP first.' };
+    }
+    try {
+      const otpRes = await requestServerAdminOtp(auth.currentUser);
+      setPendingAdminOtp((prev) =>
+        prev
+          ? {
+              ...prev,
+              telegramConfigured: otpRes.configured,
+              challengeId: otpRes.challengeId || prev.challengeId,
+              expiresAt: otpRes.expiresAt || prev.expiresAt,
+              resendAvailableAt: otpRes.resendAvailableAt || prev.resendAvailableAt,
+              maskedChatId: otpRes.maskedChatId || prev.maskedChatId,
+              statusMessage: otpRes.message,
+            }
+          : null
+      );
+      if (!otpRes.ok) {
+        return { success: false, configured: otpRes.configured, error: otpRes.message };
+      }
+      return { success: true, configured: true };
+    } catch {
+      return { success: false, configured: pendingAdminOtp.telegramConfigured, error: 'Network error sending Telegram OTP.' };
+    }
+  };
+
+  const verifyAdminOtp = async (otp: string): Promise<{ success: boolean; error?: string }> => {
+    if (!pendingAdminOtp) {
+      return { success: false, error: 'OTP session expired. Please request a fresh OTP.' };
+    }
+    if (!pendingAdminOtp.challengeId) {
+      return { success: false, error: 'No active OTP code found. Tap Resend OTP to receive a new code.' };
+    }
+
+    if (pendingAdminOtp.mode === 'direct') {
+      try {
+        const res = await fetch('/api/admin-otp/direct-verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            challengeId: pendingAdminOtp.challengeId,
+            otp: otp.trim(),
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          verified?: boolean;
+          otpSessionToken?: string;
+          email?: string;
+          message?: string;
+        };
+        if (!res.ok || !data.verified || !data.otpSessionToken) {
+          return {
+            success: false,
+            error: data.message || 'Wrong OTP code. Please check Telegram and try again.',
+          };
+        }
+        directOtpUnlockedRef.current = true;
+        directOtpSessionTokenRef.current = data.otpSessionToken;
+        finalizeAdminUnlock(
+          'direct_telegram_owner',
+          data.email || 'sohan647644@gmail.com',
+          'FF YT Owner (Telegram OTP)',
+          'Direct Telegram OTP'
+        );
+        return { success: true };
+      } catch {
+        return { success: false, error: 'Network error verifying OTP. Please try again.' };
+      }
+    }
+
+    if (!auth?.currentUser) {
+      return { success: false, error: 'OTP session expired. Please sign in again.' };
+    }
+    try {
+      const idToken = await auth.currentUser.getIdToken();
+      const res = await fetch('/api/admin-otp/verify', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          challengeId: pendingAdminOtp.challengeId,
+          otp: otp.trim(),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        verified?: boolean;
+        message?: string;
+      };
+      if (!res.ok || !data.verified) {
+        return { success: false, error: data.message || 'Wrong OTP code. Please check Telegram and try again.' };
+      }
+      finalizeAdminUnlock(pendingAdminOtp.uid, pendingAdminOtp.email, pendingAdminOtp.displayName, 'Telegram OTP 2FA');
+      return { success: true };
+    } catch {
+      return { success: false, error: 'Network error verifying OTP. Please try again.' };
+    }
+  };
+
+  const continueWithoutTelegramOtp = async (): Promise<{ success: boolean; error?: string }> => {
+    // Strictly fail closed: Telegram 1-minute OTP can NEVER be bypassed
+    return {
+      success: false,
+      error: 'Telegram 1-minute OTP verification is strictly mandatory to unlock Admin Panel. Configure TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Settings → Secrets.',
+    };
+  };
+
+  const cancelAdminOtp = async (): Promise<void> => {
+    directOtpUnlockedRef.current = false;
+    directOtpSessionTokenRef.current = '';
+    setPendingAdminOtp(null);
+    setIsAdminLoggedIn(false);
+    setAdminUser(null);
+    if (auth) {
+      await signOut(auth).catch(() => {});
+    }
+  };
+
+  const loginAdminWithGoogle = async (): Promise<{
+    success: boolean;
+    requiresOtp?: boolean;
+    telegramConfigured?: boolean;
+    error?: string;
+    redirecting?: boolean;
+  }> => {
+    if (!isFirebaseConfigured || !auth || !googleProvider) {
+      return { success: false, error: 'Google Sign-In service is unavailable right now.' };
+    }
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      return await completeAuthorizedAdminStep1(cred.user);
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return { success: false, error: 'Google sign-in popup was closed. Please try again.' };
+      }
+      if (code === 'auth/popup-blocked') {
+        return { success: false, error: 'Browser blocked the Google sign-in popup. Please allow popups and retry.' };
+      }
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        return {
+          success: false,
+          error: `Domain "${host}" is not authorized for Firebase project "${firebaseConfig.projectId}" (authDomain: ${firebaseConfig.authDomain}). Add it under Authorized domains or use Direct 1-Min Telegram OTP above.`,
+        };
+      }
+      if (code === 'auth/operation-not-allowed') {
+        return {
+          success: false,
+          error: 'Google sign-in is disabled in Firebase Console. Enable it under Authentication → Sign-in method.',
+        };
+      }
+      return {
+        success: false,
+        error: `Google verification failed (${code || 'auth error'}). Please try again.`,
+      };
     }
   };
 
   const logoutAdmin = () => {
-    logAction('Admin Logout', `Admin signed out: ${adminUser?.email}`);
+    directOtpUnlockedRef.current = false;
+    directOtpSessionTokenRef.current = '';
+    logAction('Admin Logout', `Admin signed out: ${adminUser?.email || 'unknown'}`);
+    setPendingAdminOtp(null);
     setIsAdminLoggedIn(false);
     setAdminUser(null);
-    sessionStorage.removeItem('2xe_admin_session');
-    sessionStorage.removeItem('2xe_admin_user');
+    try {
+      sessionStorage.removeItem('ffyt_v2_admin_unlocked_uid');
+      sessionStorage.removeItem('2xe_admin_session');
+      sessionStorage.removeItem('2xe_admin_user');
+    } catch {
+      // ignore
+    }
   };
 
   // Helper to surface Firestore permission/network issues loudly instead of silent failures
@@ -1104,7 +1584,8 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     basePriceInput: number, 
     originalPrice: number,
     discountPercentInput = 0,
-    costPriceInput?: number
+    costPriceInput?: number,
+    extraFields?: Partial<TopUpPackage>
   ) => {
     const calc = calculatePackageSellingPrice(basePriceInput, discountPercentInput);
     const newPkgId = `${gameId}-${duration.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Date.now().toString().slice(-4)}`;
@@ -1119,7 +1600,8 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       costPrice: typeof costPriceInput === 'number' && costPriceInput >= 0 ? costPriceInput : undefined,
       inStock: true,
       availableKeysCount: 0,
-      sortOrder: Date.now()
+      sortOrder: Date.now(),
+      ...(extraFields || {})
     });
 
     const targetGame = productsRef.current.find(p => p.id === gameId);
@@ -2206,7 +2688,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           chat_id: bot.chatId,
-          text: `⚡ *2XESHOP Test Notification*\n\nYour Telegram Bot is successfully connected to Admin Panel!\nYou will now receive instant alerts for customer orders and payment screenshots.`,
+          text: `⚡ *2XESHOP Test Notification*\n\nYour Telegram Bot is successfully connected to Admin Panel!\nYou will now receive instant alerts for customer orders, TrxID submissions, and wallet deposits.`,
           parse_mode: 'Markdown'
         })
       });
@@ -2801,6 +3283,10 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       let changed = false;
       const nextPackages = (prod.packages || []).map((pkg) => {
+        // Packages powered by Supplier API auto-buy stay purchasable even with 0 local pre-stocked keys
+        if (pkg.fulfillmentMode === 'supplier_api' && pkg.supplierApiId?.trim()) {
+          return pkg;
+        }
         const targetNorm = normalizeDurationStr(pkg.duration || pkg.name);
         const matchingSlots = productSlots.filter((s) => {
           if (s.packageId === pkg.id) return true;
@@ -2826,13 +3312,181 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   }, [products, keySlots]);
 
+  const saveSupplierApi = async (
+    provider: Omit<SupplierApiProvider, 'updatedAt'> & { updatedAt?: string }
+  ): Promise<boolean> => {
+    const now = new Date().toISOString();
+    const record: SupplierApiProvider = stripUndefined({
+      ...provider,
+      createdAt: provider.createdAt || now,
+      updatedAt: now
+    });
+    setSupplierApis((prev) => {
+      const idx = prev.findIndex((p) => p.id === record.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = record;
+        return next;
+      }
+      return [...prev, record];
+    });
+    if (isFirebaseConfigured && db) {
+      try {
+        await setDoc(doc(db, 'supplierApis', record.id), record, { merge: true });
+      } catch (err) {
+        notifyFirestoreWriteError('Save Supplier API', err);
+        return false;
+      }
+    }
+    logAction('Supplier API Saved', `Updated supplier API provider "${record.name}" (${record.enabled ? 'ACTIVE' : 'PAUSED'})`);
+    toast.success('Supplier API Saved', { description: `${record.name} saved securely to admin config.` });
+    return true;
+  };
+
+  const deleteSupplierApi = async (providerId: string): Promise<void> => {
+    setSupplierApis((prev) => prev.filter((p) => p.id !== providerId));
+    if (isFirebaseConfigured && db) {
+      await deleteDoc(doc(db, 'supplierApis', providerId)).catch((err) =>
+        notifyFirestoreWriteError('Delete Supplier API', err)
+      );
+    }
+    logAction('Supplier API Deleted', `Removed supplier API provider ${providerId}`);
+    toast.info('Supplier API Removed');
+  };
+
+  const fulfillOrderViaSupplierApi = async (
+    orderId: string
+  ): Promise<{ success: boolean; keys?: string[]; error?: string }> => {
+    const targetOrder = orders.find((o) => o.orderId === orderId || o.id === orderId);
+    if (!targetOrder) {
+      toast.error(`Order ${orderId} not found`);
+      return { success: false, error: 'Order not found' };
+    }
+    const matchingProduct = productsRef.current.find((p) => p.id === targetOrder.gameId || p.name === targetOrder.gameName);
+    const matchingPkg = matchingProduct?.packages?.find((pk) => pk.id === targetOrder.packageId || pk.name === targetOrder.packageName);
+    const supplierApiId = targetOrder.supplierApiId || matchingPkg?.supplierApiId || '';
+    if (!supplierApiId) {
+      toast.error('No Supplier API Linked', {
+        description: 'Link this duration package to a Supplier API inside Products & Packages first.'
+      });
+      return { success: false, error: 'No supplier API linked to package' };
+    }
+    const providerObj = supplierApis.find((p) => p.id === supplierApiId);
+    try {
+      const token = await auth?.currentUser?.getIdToken();
+      if (!token) {
+        toast.error('Admin sign-in required for API fulfillment.');
+        return { success: false, error: 'Authentication required' };
+      }
+
+      const res = await fetch('/api/supplier/buy-key', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          orderDocId: targetOrder.id,
+          orderId: targetOrder.orderId,
+          gameId: targetOrder.gameId,
+          gameName: targetOrder.gameName,
+          packageId: targetOrder.packageId,
+          packageName: targetOrder.packageName,
+          duration: targetOrder.duration,
+          quantity: targetOrder.quantity || 1,
+          supplierApiId,
+          supplierProductCode: targetOrder.supplierProductCode || matchingPkg?.supplierProductCode,
+          supplierDurationCode: targetOrder.supplierDurationCode || matchingPkg?.supplierDurationCode,
+          providerOverride: providerObj
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok || !Array.isArray(data.keys) || data.keys.length === 0) {
+        const msg = data?.error || 'Supplier API did not return any license key.';
+        toast.error('Supplier API Auto-Buy Failed', { description: msg });
+        return { success: false, error: msg };
+      }
+
+      const keys: string[] = data.keys;
+      const joinedCodes = keys.join('\n');
+      const nowIso = new Date().toISOString();
+      const computedExpiry = computeExpiresAtFromDuration(targetOrder.duration || targetOrder.packageName);
+
+      if (isFirebaseConfigured && db && !data.usedServerWrite) {
+        const orderPatch = stripUndefined({
+          digitalCode: joinedCodes,
+          digitalCodes: keys,
+          paymentStatus: 'PAID',
+          deliveryStatus: 'DELIVERED',
+          orderStatus: 'Completed',
+          supplierStatus: 'SUCCESS',
+          supplierError: '',
+          approvedAt: nowIso,
+          approvedBy: adminUser?.email || 'ADMIN_SUPPLIER_API',
+          updatedAt: nowIso,
+          notes: `Fulfilled via Supplier API (${providerObj?.name || supplierApiId}).`
+        });
+        await Promise.all([
+          setDoc(doc(db, 'orders', targetOrder.id), orderPatch, { merge: true }).catch(() => {}),
+          targetOrder.userId
+            ? setDoc(doc(db, 'users', targetOrder.userId, 'orders', targetOrder.id), orderPatch, { merge: true }).catch(() => {})
+            : Promise.resolve(),
+          ...(targetOrder.userId
+            ? keys.map((code, idx) =>
+                setDoc(
+                  doc(db!, 'users', targetOrder.userId!, 'keys', `key-${targetOrder.id}-${idx}`),
+                  stripUndefined({
+                    id: `key-${targetOrder.id}-${idx}`,
+                    userId: targetOrder.userId,
+                    gameId: targetOrder.gameId,
+                    packageId: targetOrder.packageId,
+                    orderRef: targetOrder.orderId,
+                    gameName: targetOrder.gameName,
+                    packageName: targetOrder.packageName,
+                    duration: targetOrder.duration || targetOrder.packageName,
+                    price: targetOrder.quantity > 1 ? Math.round(targetOrder.totalPrice / targetOrder.quantity) : targetOrder.totalPrice,
+                    date: new Date().toLocaleString('en-GB'),
+                    code,
+                    status: 'COMPLETED',
+                    hwidStatus: 'UNBOUND',
+                    hwidLocked: false,
+                    expiresAt: computedExpiry,
+                    downloadUrl: matchingPkg?.downloadUrl || matchingProduct?.downloadUrl,
+                    setupGuide: matchingPkg?.setupGuide || matchingProduct?.setupGuide,
+                    telegramGroupUrl: 'https://t.me/official_2xe'
+                  }),
+                  { merge: true }
+                ).catch(() => {})
+              )
+            : [])
+        ]);
+      }
+
+      logAction('Supplier API Fulfilled', `Auto-bought ${keys.length} key(s) for ${targetOrder.orderId} via ${providerObj?.name || supplierApiId}`);
+      toast.success('Key Bought & Delivered via API!', {
+        description: `${keys.length} fresh key(s) delivered to ${targetOrder.orderId}.`
+      });
+      return { success: true, keys };
+    } catch (err: any) {
+      const msg = err?.message || 'Network error calling Supplier API route.';
+      toast.error('Supplier API Error', { description: msg });
+      return { success: false, error: msg };
+    }
+  };
+
   return (
     <AdminContext.Provider
       value={{
         isAdminLoggedIn,
         isCloudAdminActive,
         adminUser,
+        pendingAdminOtp,
         loginAdmin,
+        sendAdminOtp,
+        sendDirectAdminOtp,
+        verifyAdminOtp,
+        continueWithoutTelegramOtp,
+        cancelAdminOtp,
         loginAdminWithGoogle,
         logoutAdmin,
         products: productsWithLiveSlots,
@@ -2919,7 +3573,12 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         cloudBackups,
         createCloudBackup,
         restoreCloudBackup,
-        deleteCloudBackup
+        deleteCloudBackup,
+        supplierApis,
+        supplierLogs,
+        saveSupplierApi,
+        deleteSupplierApi,
+        fulfillOrderViaSupplierApi
       }}
     >
       {children}

@@ -19,7 +19,9 @@ service cloud.firestore {
     // stored record in the /admins collection.
     function isAdmin() {
       return isSignedIn() && (
-        ('email' in request.auth.token && request.auth.token.email == 'sohan647644@gmail.com') ||
+        ('email' in request.auth.token &&
+          request.auth.token.email == 'sohan647644@gmail.com' &&
+          request.auth.token.email_verified == true) ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -575,6 +577,17 @@ service cloud.firestore {
         allow read, create: if isOwner(chatId) || isAdmin();
         allow update, delete: if isAdmin();
       }
+    }
+
+    // =========================================================================
+    // 15. SUPPLIER / RESELLER PANEL API PROVIDERS & LOGS (STRICTLY ADMIN ONLY)
+    // =========================================================================
+    match /supplierApis/{providerId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /supplierLogs/{logId} {
+      allow read, write: if isAdmin();
     }
   }
 }

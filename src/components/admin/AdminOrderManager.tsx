@@ -11,7 +11,8 @@ import {
   CheckCircle2,
   Wallet,
   ShieldCheck,
-  Copy
+  Copy,
+  Webhook
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Order } from '../../types';
@@ -36,7 +37,7 @@ interface AdminOrderManagerProps {
 export const AdminOrderManager: React.FC<AdminOrderManagerProps> = ({
   onPreviewScreenshot
 }) => {
-  const { approveOrder, rejectOrder } = useAdmin();
+  const { approveOrder, rejectOrder, fulfillOrderViaSupplierApi, products } = useAdmin();
   const { orders } = useOrder();
 
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
@@ -45,7 +46,7 @@ export const AdminOrderManager: React.FC<AdminOrderManagerProps> = ({
   const [approveModalOrder, setApproveModalOrder] = useState<Order | null>(null);
   const [rejectModalOrder, setRejectModalOrder] = useState<Order | null>(null);
   const [rejectReason, setRejectReason] = useState(
-    'Payment screenshot or Transaction ID could not be verified.'
+    'Transaction ID could not be verified or amount mismatch.'
   );
   const [processingOrderId, setProcessingOrderId] = useState<string | null>(null);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
@@ -313,14 +314,14 @@ export const AdminOrderManager: React.FC<AdminOrderManagerProps> = ({
                     )}
                   </div>
 
-                  {/* Column 2: Payment Proof Screenshot & TrxID */}
+                  {/* Column 2: Transaction ID, Sender & Gateway Status */}
                   <div className="space-y-2">
                     <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                      Payment Verification
+                      Transaction Verification
                     </span>
 
                     {order.transactionReference && (
-                      <div className="px-2.5 py-1.5 rounded-lg bg-[#090c16] border border-slate-700 font-mono text-[11px] flex items-center justify-between gap-2">
+                      <div className="px-2.5 py-1.5 rounded-lg bg-[#090c16] border border-cyan-500/35 font-mono text-[11px] flex items-center justify-between gap-2">
                         <span className="text-slate-400">TrxID:</span>
                         <div className="flex items-center gap-1.5 min-w-0">
                           <strong className="text-cyan-300 select-all truncate">
@@ -335,6 +336,13 @@ export const AdminOrderManager: React.FC<AdminOrderManagerProps> = ({
                             {copiedToken === `trx-${order.id}` ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
                           </button>
                         </div>
+                      </div>
+                    )}
+
+                    {order.senderPhone && (
+                      <div className="px-2.5 py-1 rounded-lg bg-[#090c16]/80 border border-slate-800 font-mono text-[10px] flex items-center justify-between gap-2">
+                        <span className="text-slate-400">Sender:</span>
+                        <strong className="text-slate-200 select-all">{order.senderPhone}</strong>
                       </div>
                     )}
 
@@ -354,7 +362,7 @@ export const AdminOrderManager: React.FC<AdminOrderManagerProps> = ({
                         <div className="flex items-center gap-1.5">
                           <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                           <span>
-                            PayHub UPI / Paytm ({order.payhubTxnStatus || 'PENDING'})
+                            Hosted Gateway ({order.payhubTxnStatus || 'PENDING'})
                           </span>
                         </div>
                         {typeof order.amountInr === 'number' && (
@@ -364,38 +372,17 @@ export const AdminOrderManager: React.FC<AdminOrderManagerProps> = ({
                         )}
                       </div>
                     ) : order.paymentScreenshot ? (
-                      <div className="flex items-center gap-3 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => onPreviewScreenshot(order.paymentScreenshot!, order.orderId)}
-                          className="w-16 h-16 rounded-xl overflow-hidden border-2 border-cyan-500/50 hover:border-cyan-400 relative group shrink-0 bg-black cursor-pointer shadow-md"
-                          title="Click to zoom screenshot"
-                        >
-                          <img
-                            src={order.paymentScreenshot}
-                            alt="Payment Proof"
-                            className="w-full h-full object-cover group-hover:scale-110 transition-transform"
-                          />
-                          <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                            <Eye className="w-4 h-4 text-white" />
-                          </div>
-                        </button>
-
-                        <div>
-                          <p className="text-xs font-bold text-emerald-400">Screenshot Attached</p>
-                          <button
-                            type="button"
-                            onClick={() => onPreviewScreenshot(order.paymentScreenshot!, order.orderId)}
-                            className="text-[11px] text-cyan-400 hover:underline flex items-center gap-1 font-semibold mt-1 cursor-pointer"
-                          >
-                            <span>Inspect Full Proof</span>
-                            <Eye className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <p className="text-xs text-slate-500 pt-1">No screenshot uploaded.</p>
-                    )}
+                      <button
+                        type="button"
+                        onClick={() => onPreviewScreenshot(order.paymentScreenshot!, order.orderId)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] text-cyan-300 font-semibold cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>View Legacy Attachment</span>
+                      </button>
+                    ) : !order.transactionReference ? (
+                      <p className="text-xs text-slate-500 pt-1">Awaiting Transaction ID.</p>
+                    ) : null}
 
                     {order.rejectionReason && (
                       <p className="text-[11px] text-rose-400 bg-rose-950/40 p-2 rounded-lg border border-rose-500/30 mt-2">
@@ -430,28 +417,66 @@ export const AdminOrderManager: React.FC<AdminOrderManagerProps> = ({
                         </span>
                       </div>
 
-                      {isPending && (
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={processingOrderId === order.orderId}
-                            onClick={() => setApproveModalOrder(order)}
-                            className="btn-tactile px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1 shadow-md shadow-emerald-950/40 cursor-pointer disabled:opacity-50"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            <span>
-                              {processingOrderId === order.orderId ? 'Approving...' : 'Accept'}
-                            </span>
-                          </button>
+                      {(isPending || (deliveredKeys.length === 0 && order.fulfillmentMode === 'supplier_api')) && (
+                        <div className="flex flex-wrap items-center gap-2 justify-end">
+                          {(() => {
+                            const prod = products.find((p) => p.id === order.gameId);
+                            const pkg = prod?.packages?.find((pk) => pk.id === order.packageId);
+                            const hasApiLink =
+                              order.fulfillmentMode === 'supplier_api' ||
+                              (pkg?.fulfillmentMode === 'supplier_api' && Boolean(pkg?.supplierApiId));
+                            if (!hasApiLink || deliveredKeys.length > 0) return null;
+                            return (
+                              <button
+                                type="button"
+                                disabled={processingOrderId === order.orderId}
+                                onClick={async () => {
+                                  if (processingOrderId) return;
+                                  setProcessingOrderId(order.orderId);
+                                  try {
+                                    await fulfillOrderViaSupplierApi(order.orderId);
+                                  } finally {
+                                    setProcessingOrderId(null);
+                                  }
+                                }}
+                                className="btn-tactile px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs flex items-center gap-1 shadow-md cursor-pointer disabled:opacity-50"
+                              >
+                                <Webhook className="w-3.5 h-3.5" />
+                                <span>
+                                  {processingOrderId === order.orderId
+                                    ? 'Calling API...'
+                                    : order.supplierStatus === 'FAILED'
+                                    ? 'Retry API Buy'
+                                    : 'Auto-Buy API'}
+                                </span>
+                              </button>
+                            );
+                          })()}
 
-                          <button
-                            type="button"
-                            onClick={() => setRejectModalOrder(order)}
-                            className="btn-tactile px-3 py-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/40 text-rose-300 font-bold text-xs flex items-center gap-1 cursor-pointer"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                            <span>Reject</span>
-                          </button>
+                          {isPending && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={processingOrderId === order.orderId}
+                                onClick={() => setApproveModalOrder(order)}
+                                className="btn-tactile px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1 shadow-md shadow-emerald-950/40 cursor-pointer disabled:opacity-50"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                <span>
+                                  {processingOrderId === order.orderId ? 'Approving...' : 'Accept'}
+                                </span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => setRejectModalOrder(order)}
+                                className="btn-tactile px-3 py-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/40 text-rose-300 font-bold text-xs flex items-center gap-1 cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                                <span>Reject</span>
+                              </button>
+                            </>
+                          )}
                         </div>
                       )}
                     </div>

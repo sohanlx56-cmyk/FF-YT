@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Game, GameCategory } from '../../types';
-import { GAMES } from '../../data/mockData';
+import { GAMES } from '../../data/storeDefaults';
 import { useAdmin } from '../../context/AdminContext';
 import {
   Search,
@@ -34,11 +34,11 @@ const SECTION_ACCENTS: Record<
   ProductCategorySection['accent'],
   { iconBg: string; bar: string; Icon: React.ElementType }
 > = {
-  cyan: { iconBg: 'bg-cyan-500/15 border-cyan-400/40 text-[#00F0FF]', bar: 'from-[#00F0FF] via-blue-500 to-transparent', Icon: Shield },
-  rose: { iconBg: 'bg-rose-500/15 border-rose-400/40 text-rose-400', bar: 'from-rose-500 via-orange-400 to-transparent', Icon: Flame },
-  purple: { iconBg: 'bg-indigo-500/15 border-indigo-400/40 text-indigo-300', bar: 'from-indigo-400 via-cyan-400 to-transparent', Icon: Laptop },
-  emerald: { iconBg: 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300', bar: 'from-emerald-400 via-cyan-400 to-transparent', Icon: Smartphone },
-  amber: { iconBg: 'bg-amber-500/15 border-amber-400/40 text-amber-300', bar: 'from-amber-400 via-orange-400 to-transparent', Icon: Layers },
+  cyan: { iconBg: 'bg-blue-50 border-blue-200 text-blue-600', bar: 'from-blue-600 via-sky-500 to-transparent', Icon: Shield },
+  rose: { iconBg: 'bg-rose-50 border-rose-200 text-rose-600', bar: 'from-rose-500 via-orange-400 to-transparent', Icon: Flame },
+  purple: { iconBg: 'bg-indigo-50 border-indigo-200 text-indigo-600', bar: 'from-indigo-600 via-blue-500 to-transparent', Icon: Laptop },
+  emerald: { iconBg: 'bg-emerald-50 border-emerald-200 text-emerald-600', bar: 'from-emerald-600 via-teal-400 to-transparent', Icon: Smartphone },
+  amber: { iconBg: 'bg-amber-50 border-amber-200 text-amber-600', bar: 'from-amber-500 via-orange-400 to-transparent', Icon: Layers },
 };
 
 export const AllGamesPage: React.FC<AllGamesPageProps> = ({
@@ -104,15 +104,14 @@ export const AllGamesPage: React.FC<AllGamesPageProps> = ({
 
   return (
     <div className="py-6 sm:py-10 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-      {/* Page Heading */}
       <div className="mb-6">
-        <span className="text-[11px] font-bold text-[#00F0FF] uppercase tracking-widest">
+        <span className="text-[11px] font-bold text-blue-600 uppercase tracking-widest">
           {(siteSettings.brandPrefix || '2XE') + (siteSettings.brandHighlight || 'SHOP')} PANEL CATALOG
         </span>
-        <h1 className="font-display text-2xl sm:text-4xl font-black text-white mt-1 tracking-tight">
+        <h1 className="font-display text-2xl sm:text-4xl font-black text-slate-900 mt-1 tracking-tight">
           {language === 'bn' ? 'সকল ফ্রি ফায়ার প্যানেল ও টুলস' : 'All Free Fire Panels & Tools'}
         </h1>
-        <p className="text-xs sm:text-sm text-slate-400 mt-1">
+        <p className="text-xs sm:text-sm text-slate-500 mt-1">
           {language === 'bn'
             ? 'নন-রুট, রুট, আইওএস, পিসি প্যানেল এবং ভিআইপি এপিকে — প্রি-স্টকড অরিজিনাল লাইসেন্স কি।'
             : 'Verified Non-Root, Root, iOS, PC Panels & VIP Tools with live pre-stocked keys in BDT.'}
@@ -120,16 +119,16 @@ export const AllGamesPage: React.FC<AllGamesPageProps> = ({
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="bg-[#0B1120] border border-[#1A2542] rounded-2xl p-4 sm:p-5 shadow-xl mb-7 space-y-3.5">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs mb-7 space-y-3.5">
         <div className="flex flex-col md:flex-row gap-3">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#00F0FF]" />
+            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               placeholder="Search Free Fire Non-Root, Root, iOS, PC panels or APK..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#060A15] border border-[#1E2B4D] text-white placeholder-slate-500 text-xs sm:text-sm focus:outline-none focus:border-[#00F0FF]"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-xs sm:text-sm focus:outline-none focus:bg-white focus:border-blue-500"
             />
           </div>
 
@@ -137,7 +136,7 @@ export const AllGamesPage: React.FC<AllGamesPageProps> = ({
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as CatalogSortOption)}
             aria-label="Sort panels"
-            className="px-4 py-2.5 rounded-xl bg-[#060A15] border border-[#1E2B4D] text-slate-200 text-xs font-bold focus:outline-none focus:border-[#00F0FF] cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 text-xs font-bold focus:outline-none focus:border-blue-500 cursor-pointer"
           >
             <option value="popular">Most Popular</option>
             <option value="most-stock">Highest Live Stock</option>
@@ -148,15 +147,14 @@ export const AllGamesPage: React.FC<AllGamesPageProps> = ({
           </select>
         </div>
 
-        {/* Quick attribute filter pills */}
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setOnlyInStock((v) => !v)}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer transition-colors ${
               onlyInStock
-                ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-300'
-                : 'bg-[#060A15] border-[#1A2542] text-slate-300 hover:text-white'
+                ? 'bg-emerald-50 border-emerald-400 text-emerald-700'
+                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
             }`}
           >
             <PackageCheck className="w-3.5 h-3.5" />
@@ -168,8 +166,8 @@ export const AllGamesPage: React.FC<AllGamesPageProps> = ({
             onClick={() => setOnlySafe((v) => !v)}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer transition-colors ${
               onlySafe
-                ? 'bg-cyan-500/15 border-[#00F0FF] text-[#00F0FF]'
-                : 'bg-[#060A15] border-[#1A2542] text-slate-300 hover:text-white'
+                ? 'bg-blue-50 border-blue-400 text-blue-700'
+                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
@@ -182,18 +180,17 @@ export const AllGamesPage: React.FC<AllGamesPageProps> = ({
               onClick={() => setFavoritesOnly((v) => !v)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer transition-colors ${
                 favoritesOnly
-                  ? 'bg-rose-500/20 border-rose-400 text-rose-200'
-                  : 'bg-[#060A15] border-[#1A2542] text-slate-300 hover:text-white'
+                  ? 'bg-rose-50 border-rose-300 text-rose-700'
+                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              <Heart className={`w-3.5 h-3.5 ${favoritesOnly ? 'fill-rose-400 text-rose-400' : 'text-rose-400'}`} />
+              <Heart className={`w-3.5 h-3.5 ${favoritesOnly ? 'fill-rose-500 text-rose-500' : 'text-rose-500'}`} />
               <span>Saved ({favoriteIds.length})</span>
             </button>
           )}
         </div>
 
-        {/* Category Filter Buttons */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-2 border-t border-[#16203A]">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-2 border-t border-slate-100">
           {categories.map((cat) => {
             const isActive = selectedCategory === cat.id;
             const count = counts[cat.id] ?? 0;
@@ -203,16 +200,16 @@ export const AllGamesPage: React.FC<AllGamesPageProps> = ({
                 key={cat.id}
                 type="button"
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold uppercase tracking-wider whitespace-nowrap transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wide whitespace-nowrap transition-colors cursor-pointer border ${
                   isActive
-                    ? 'bg-[#0C2138] text-white border border-[#00F0FF]'
-                    : 'bg-[#060A15] border border-[#1A2542] text-slate-400 hover:text-white hover:border-cyan-500/40'
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 <span>{language === 'bn' && cat.labelBn ? cat.labelBn : cat.label}</span>
                 <span
-                  className={`font-mono-num text-[10px] px-1.5 py-0.5 rounded ${
-                    isActive ? 'bg-[#00F0FF]/20 text-[#00F0FF]' : 'bg-[#121B33] text-slate-400'
+                  className={`font-mono-num text-[10px] px-1.5 py-0.5 rounded font-bold ${
+                    isActive ? 'bg-white/20 text-white' : 'bg-white text-slate-600 border border-slate-200'
                   }`}
                 >
                   {count}
@@ -223,10 +220,9 @@ export const AllGamesPage: React.FC<AllGamesPageProps> = ({
         </div>
       </div>
 
-      {/* Categorized Sections Grid */}
       {groupedSections.length === 0 ? (
-        <div className="bg-[#0B1120] border border-[#1A2542] rounded-2xl p-12 text-center space-y-3">
-          <p className="text-slate-400 text-sm">No panels found matching your search or filter.</p>
+        <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-3">
+          <p className="text-slate-600 text-sm">No panels found matching your search or filter.</p>
           <button
             type="button"
             onClick={() => {
@@ -236,7 +232,7 @@ export const AllGamesPage: React.FC<AllGamesPageProps> = ({
               setOnlySafe(false);
               setFavoritesOnly(false);
             }}
-            className="px-4 py-2 rounded-xl bg-[#00D8F5] hover:bg-[#3CE9FF] text-[#04101E] text-xs font-extrabold uppercase tracking-wider cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold uppercase tracking-wide cursor-pointer"
           >
             Reset Filters
           </button>
@@ -249,22 +245,20 @@ export const AllGamesPage: React.FC<AllGamesPageProps> = ({
 
             return (
               <div key={section.id} className="space-y-4 sm:space-y-5">
-                <div className="relative pb-3 border-b border-[#16203A]">
+                <div className="relative pb-3 border-b border-slate-200">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${accentStyle.iconBg}`}>
                         <SectionIcon className="w-4 h-4 sm:w-5 sm:h-5" />
                       </div>
                       <div className="min-w-0">
-                        <h2 className="font-display text-lg sm:text-2xl font-black text-white tracking-wide uppercase">
+                        <h2 className="font-display text-lg sm:text-2xl font-black text-slate-900 tracking-tight uppercase">
                           {language === 'bn' && section.titleBn ? section.titleBn : section.title}
                         </h2>
-                        <p className="text-[11px] sm:text-xs text-slate-400 truncate">
-                          {section.subtitle}
-                        </p>
+                        <p className="text-[11px] sm:text-xs text-slate-500 truncate">{section.subtitle}</p>
                       </div>
                     </div>
-                    <span className="font-mono-num text-xs font-bold text-[#00F0FF] whitespace-nowrap">
+                    <span className="font-mono-num text-xs font-bold text-blue-700 whitespace-nowrap">
                       {section.items.length} {section.items.length === 1 ? 'Panel' : 'Panels'}
                     </span>
                   </div>

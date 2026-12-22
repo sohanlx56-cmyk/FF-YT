@@ -137,7 +137,10 @@ export const checkPackagePurchaseEligibility = (
     return { eligible: false, reason: 'Quantity must be at least 1.' };
   }
 
+  const isSupplierApi = pkg.fulfillmentMode === 'supplier_api' && Boolean(pkg.supplierApiId?.trim());
+
   if (
+    !isSupplierApi &&
     (productType === 'game_key' || productType === 'voucher') &&
     typeof pkg.availableKeysCount === 'number'
   ) {

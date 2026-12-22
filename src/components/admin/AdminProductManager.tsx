@@ -20,7 +20,8 @@ import {
   Radio,
   Crown,
   PackageX,
-  PackageCheck
+  PackageCheck,
+  Webhook
 } from 'lucide-react';
 import { calculatePackageSellingPrice, countAvailableKeysForPackage } from '../../utils/pricingAndStock';
 
@@ -36,7 +37,8 @@ export const AdminProductManager: React.FC = () => {
     togglePackageStock,
     setProductStockAll,
     keyStock,
-    siteSettings
+    siteSettings,
+    supplierApis
   } = useAdmin();
 
   const dynamicCategories = (siteSettings.categories || []).filter(c => c.id !== 'all');
@@ -76,6 +78,10 @@ export const AdminProductManager: React.FC = () => {
   const [pkgBadge, setPkgBadge] = useState('');
   const [pkgDownloadUrl, setPkgDownloadUrl] = useState('');
   const [pkgSetupGuide, setPkgSetupGuide] = useState('');
+  const [pkgFulfillmentMode, setPkgFulfillmentMode] = useState<'local_stock' | 'supplier_api'>('local_stock');
+  const [pkgSupplierApiId, setPkgSupplierApiId] = useState('');
+  const [pkgSupplierProductCode, setPkgSupplierProductCode] = useState('');
+  const [pkgSupplierDurationCode, setPkgSupplierDurationCode] = useState('');
 
   // New Product Form State
   const [newTitle, setNewTitle] = useState('');
@@ -212,6 +218,13 @@ export const AdminProductManager: React.FC = () => {
     const resellerPriceNum = parseInt(pkgResellerPrice, 10);
     const calc = calculatePackageSellingPrice(baseNum, discNum);
 
+    const fulfillmentMeta: Partial<TopUpPackage> = {
+      fulfillmentMode: pkgFulfillmentMode,
+      supplierApiId: pkgFulfillmentMode === 'supplier_api' ? (pkgSupplierApiId.trim() || undefined) : undefined,
+      supplierProductCode: pkgFulfillmentMode === 'supplier_api' ? (pkgSupplierProductCode.trim() || undefined) : undefined,
+      supplierDurationCode: pkgFulfillmentMode === 'supplier_api' ? (pkgSupplierDurationCode.trim() || undefined) : undefined
+    };
+
     if (editingDurationPkg) {
       updateDuration(selectedProduct.id, editingDurationPkg.id, {
         name: pkgName,
@@ -224,7 +237,8 @@ export const AdminProductManager: React.FC = () => {
         resellerPrice: !isNaN(resellerPriceNum) && resellerPriceNum > 0 ? resellerPriceNum : undefined,
         badge: pkgBadge || undefined,
         downloadUrl: pkgDownloadUrl.trim() || undefined,
-        setupGuide: pkgSetupGuide.trim() || undefined
+        setupGuide: pkgSetupGuide.trim() || undefined,
+        ...fulfillmentMeta
       });
       setEditingDurationPkg(null);
     } else {
@@ -235,7 +249,14 @@ export const AdminProductManager: React.FC = () => {
         calc.basePrice,
         calc.basePrice,
         calc.discountPercent,
-        !isNaN(costNum) && costNum >= 0 ? costNum : undefined
+        !isNaN(costNum) && costNum >= 0 ? costNum : undefined,
+        {
+          resellerPrice: !isNaN(resellerPriceNum) && resellerPriceNum > 0 ? resellerPriceNum : undefined,
+          badge: pkgBadge || undefined,
+          downloadUrl: pkgDownloadUrl.trim() || undefined,
+          setupGuide: pkgSetupGuide.trim() || undefined,
+          ...fulfillmentMeta
+        }
       );
       setIsAddingDuration(false);
     }
@@ -279,7 +300,9 @@ export const AdminProductManager: React.FC = () => {
               const prodPrices = (prod.packages || []).map(p => p.price).filter(n => n > 0);
               const minP = prodPrices.length ? Math.min(...prodPrices) : 0;
               const maxP = prodPrices.length ? Math.max(...prodPrices) : 0;
-              const availKeys = keyStock.filter(k => k.gameId === prod.id && k.status === 'AVAILABLE').length;
+              const apiLinkedCount = (prod.packages || []).filter(
+                (p) => p.fulfillmentMode === 'supplier_api' && p.supplierApiId
+              ).length;
               return (
                 <div
                   key={prod.id}
@@ -304,8 +327,14 @@ export const AdminProductManager: React.FC = () => {
                         {prod.categoryLabel} • {prod.packages?.length || 0} pkgs • ৳{minP}–৳{maxP}
                       </p>
                       <div className="mt-1 flex items-center gap-1.5 text-[10px]">
-                        <span className={`px-1.5 py-0.2 rounded font-bold ${availKeys > 0 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}`}>
-                          {availKeys} Keys
+                        <span
+                          className={`px-1.5 py-0.2 rounded font-bold ${
+                            apiLinkedCount > 0
+                              ? 'bg-emerald-500/15 text-emerald-300'
+                              : 'bg-amber-500/15 text-amber-300'
+                          }`}
+                        >
+                          {apiLinkedCount > 0 ? `${apiLinkedCount} API Linked` : 'Set API ID'}
                         </span>
                         <span className="px-1.5 py-0.2 rounded bg-cyan-500/10 text-cyan-300 font-semibold">
                           Sold {prod.soldCount ?? 0}
@@ -457,6 +486,10 @@ export const AdminProductManager: React.FC = () => {
                       setPkgBadge('');
                       setPkgDownloadUrl('');
                       setPkgSetupGuide('');
+                      setPkgFulfillmentMode('supplier_api');
+                      setPkgSupplierApiId(supplierApis[0]?.id || '');
+                      setPkgSupplierProductCode('');
+                      setPkgSupplierDurationCode('');
                       setIsAddingDuration(true);
                     }}
                     className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-1 shadow-md shadow-purple-950/40 cursor-pointer"
@@ -480,7 +513,6 @@ export const AdminProductManager: React.FC = () => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {selectedProduct.packages?.map(pkg => {
-                    const keysInStock = countAvailableKeysForPackage(keyStock, selectedProduct.id, pkg.id, pkg.duration || pkg.name);
                     const isStockOut = !pkg.inStock;
                     const discountPct = pkg.discountPercent || 0;
 
@@ -501,7 +533,7 @@ export const AdminProductManager: React.FC = () => {
                             <div className="flex items-center gap-1 shrink-0">
                               {isStockOut && (
                                 <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-black uppercase">
-                                  STOCK OUT
+                                  PAUSED
                                 </span>
                               )}
                               {discountPct > 0 && (
@@ -538,10 +570,22 @@ export const AdminProductManager: React.FC = () => {
                             )}
                           </div>
 
-                          {/* Stock status indicator */}
-                          <div className="mt-2 text-[10px] text-slate-400 flex items-center gap-1.5">
-                            <span className={`w-1.5 h-1.5 rounded-full ${keysInStock > 0 ? 'bg-emerald-400' : 'bg-rose-400'}`}></span>
-                            <span>{keysInStock} pre-stocked keys</span>
+                          {/* API Fulfillment Mapping Indicator (Per-Duration Product ID) */}
+                          <div className="mt-2 text-[10px] text-slate-400 flex items-center gap-1.5 flex-wrap">
+                            {pkg.fulfillmentMode === 'supplier_api' && pkg.supplierApiId ? (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-cyan-500/15 text-[#00F0FF] border border-cyan-500/35 font-bold">
+                                <Webhook className="w-3 h-3" />
+                                <span>
+                                  {supplierApis.find(s => s.id === pkg.supplierApiId)?.name || 'API'}
+                                  {pkg.supplierProductCode ? ` · ID #${pkg.supplierProductCode}` : ''}
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-semibold">
+                                <Webhook className="w-3 h-3" />
+                                <span>Click Edit to link API Product ID</span>
+                              </span>
+                            )}
                           </div>
                         </div>
 
@@ -573,6 +617,10 @@ export const AdminProductManager: React.FC = () => {
                                 setPkgBadge(pkg.badge || '');
                                 setPkgDownloadUrl(pkg.downloadUrl || '');
                                 setPkgSetupGuide(pkg.setupGuide || '');
+                                setPkgFulfillmentMode(pkg.fulfillmentMode === 'supplier_api' ? 'supplier_api' : 'local_stock');
+                                setPkgSupplierApiId(pkg.supplierApiId || '');
+                                setPkgSupplierProductCode(pkg.supplierProductCode || '');
+                                setPkgSupplierDurationCode(pkg.supplierDurationCode || '');
                               }}
                               className="text-[11px] font-semibold text-cyan-400 hover:underline cursor-pointer"
                             >
@@ -735,7 +783,7 @@ export const AdminProductManager: React.FC = () => {
       {/* Add / Edit Duration Modal (Requirement 4) */}
       {(isAddingDuration || editingDurationPkg) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in">
-          <div className="bg-[#101426] border border-purple-500/40 rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl space-y-4">
+          <div className="bg-[#101426] border border-purple-500/40 rounded-3xl p-6 sm:p-7 max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <h3 className="text-base font-bold text-white">
                 {editingDurationPkg ? 'Edit Duration & Price' : 'Add Custom Duration Package'}
@@ -906,6 +954,84 @@ export const AdminProductManager: React.FC = () => {
                   onChange={(e) => setPkgSetupGuide(e.target.value)}
                   className="w-full px-3.5 py-2 rounded-xl bg-[#090c16] border border-slate-700 text-white focus:outline-none focus:border-emerald-400"
                 />
+              </div>
+
+              {/* Per-Duration Live Supplier API Product ID Mapping */}
+              <div className="p-3.5 rounded-2xl bg-[#090c16] border border-cyan-500/45 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-[#00F0FF] font-bold flex items-center gap-1.5">
+                    <Webhook className="w-3.5 h-3.5" />
+                    <span>Live API Key Delivery (Per-Duration)</span>
+                  </label>
+                  <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                    AUTO BUY
+                  </span>
+                </div>
+
+                <select
+                  value={pkgFulfillmentMode}
+                  onChange={(e) => setPkgFulfillmentMode(e.target.value as 'local_stock' | 'supplier_api')}
+                  className="w-full px-3 py-2 rounded-xl bg-[#101426] border border-slate-700 text-white focus:outline-none focus:border-cyan-400"
+                >
+                  <option value="supplier_api">Auto-Buy via Supplier / Reseller API (Recommended)</option>
+                  <option value="local_stock">Manual Admin Delivery</option>
+                </select>
+
+                {pkgFulfillmentMode === 'supplier_api' && (
+                  <div className="space-y-2.5 pt-1">
+                    <div>
+                      <label className="block text-slate-300 font-semibold mb-1">
+                        Supplier API Provider
+                      </label>
+                      <select
+                        value={pkgSupplierApiId}
+                        onChange={(e) => setPkgSupplierApiId(e.target.value)}
+                        required={pkgFulfillmentMode === 'supplier_api'}
+                        className="w-full px-3 py-2 rounded-xl bg-[#101426] border border-cyan-500/40 text-cyan-200 focus:outline-none focus:border-cyan-400"
+                      >
+                        <option value="">-- Select Connected Supplier API --</option>
+                        {supplierApis.map((api) => (
+                          <option key={api.id} value={api.id}>
+                            {api.name} {api.enabled ? '(Active)' : '(Paused)'}
+                          </option>
+                        ))}
+                      </select>
+                      {supplierApis.length === 0 && (
+                        <p className="text-[10px] text-amber-300 mt-1">
+                          Add your seller API first in Admin → API Auto-Buy &amp; Reseller Bots.
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-cyan-200 font-semibold mb-1">
+                          Product ID (This Duration)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. 483829"
+                          value={pkgSupplierProductCode}
+                          onChange={(e) => setPkgSupplierProductCode(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl bg-[#101426] border border-cyan-500/40 text-white font-mono focus:outline-none focus:border-cyan-400"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Duration Code (Opt.)</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. 1h, 2h, 1d"
+                          value={pkgSupplierDurationCode}
+                          onChange={(e) => setPkgSupplierDurationCode(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl bg-[#101426] border border-slate-700 text-white font-mono focus:outline-none focus:border-cyan-400"
+                        />
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-slate-400 leading-relaxed">
+                      Set each duration&apos;s exact seller <code className="text-cyan-300">product_id</code> separately (e.g. 1 Hour → 483829, 2 Hours → 483830).
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-end gap-2 pt-2">

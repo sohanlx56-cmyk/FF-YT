@@ -45,33 +45,33 @@ const SECTION_ACCENT_STYLES: Record<
   }
 > = {
   cyan: {
-    iconWrap: 'bg-cyan-500/15 border-cyan-400/40 text-[#00F0FF]',
-    bar: 'from-[#00F0FF] via-blue-500 to-transparent',
-    countText: 'text-[#00F0FF]',
+    iconWrap: 'bg-rose-50 border-rose-200 text-red-600 shadow-[0_4px_12px_-4px_rgba(220,38,38,0.25)]',
+    bar: 'from-red-600 via-amber-500 to-transparent',
+    countText: 'text-red-700',
     Icon: Shield,
   },
   rose: {
-    iconWrap: 'bg-rose-500/15 border-rose-400/40 text-rose-400',
-    bar: 'from-rose-500 via-orange-400 to-transparent',
-    countText: 'text-rose-300',
+    iconWrap: 'bg-rose-50 border-rose-200 text-rose-600 shadow-[0_4px_12px_-4px_rgba(225,29,72,0.25)]',
+    bar: 'from-rose-600 via-red-500 to-transparent',
+    countText: 'text-rose-700',
     Icon: Flame,
   },
   purple: {
-    iconWrap: 'bg-indigo-500/15 border-indigo-400/40 text-indigo-300',
-    bar: 'from-indigo-400 via-cyan-400 to-transparent',
-    countText: 'text-indigo-300',
+    iconWrap: 'bg-slate-100 border-slate-300 text-slate-800 shadow-[0_4px_12px_-4px_rgba(15,23,42,0.18)]',
+    bar: 'from-slate-800 via-red-500 to-transparent',
+    countText: 'text-slate-700',
     Icon: Laptop,
   },
   emerald: {
-    iconWrap: 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300',
-    bar: 'from-emerald-400 via-cyan-400 to-transparent',
-    countText: 'text-emerald-300',
+    iconWrap: 'bg-amber-50 border-amber-200 text-amber-600 shadow-[0_4px_12px_-4px_rgba(245,158,11,0.25)]',
+    bar: 'from-amber-500 via-red-500 to-transparent',
+    countText: 'text-amber-700',
     Icon: Smartphone,
   },
   amber: {
-    iconWrap: 'bg-amber-500/15 border-amber-400/40 text-amber-300',
-    bar: 'from-amber-400 via-orange-400 to-transparent',
-    countText: 'text-amber-300',
+    iconWrap: 'bg-amber-50 border-amber-200 text-amber-600 shadow-[0_4px_12px_-4px_rgba(245,158,11,0.25)]',
+    bar: 'from-amber-500 via-orange-500 to-transparent',
+    countText: 'text-amber-700',
     Icon: Layers,
   },
 };
@@ -132,16 +132,16 @@ export const FeaturedGames: React.FC<FeaturedGamesProps> = React.memo(({
   return (
     <section className="py-4 sm:py-7 relative">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 relative z-10 space-y-6 sm:space-y-9">
-        {/* Compact Catalog Filter & Sort Toolbar */}
-        <div className="flex items-center justify-between gap-2 glass-panel rounded-2xl px-2.5 py-2 sm:px-4">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 min-w-0 flex-1">
+        {/* Clean White Catalog Filter & Sort Toolbar */}
+        <div className="flex items-center justify-between gap-2 bg-white border border-rose-200/85 shadow-[0_8px_24px_-12px_rgba(220,38,38,0.18)] rounded-2xl px-2.5 py-2 sm:px-4">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setOnlyInStock((v) => !v)}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border whitespace-nowrap transition-colors cursor-pointer ${
+              className={`btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border whitespace-nowrap cursor-pointer ${
                 onlyInStock
-                  ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-300'
-                  : 'bg-[#0C1428] border-[#1A2542] text-slate-300 hover:border-cyan-500/40'
+                  ? 'glow-btn-emerald border-transparent text-white'
+                  : 'bg-white border-emerald-200 text-emerald-700 hover:border-emerald-400 shadow-[0_4px_12px_-5px_rgba(16,185,129,0.25)]'
               }`}
             >
               <PackageCheck className="w-3.5 h-3.5 shrink-0" />
@@ -151,10 +151,10 @@ export const FeaturedGames: React.FC<FeaturedGamesProps> = React.memo(({
             <button
               type="button"
               onClick={() => setOnlySafe((v) => !v)}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border whitespace-nowrap transition-colors cursor-pointer ${
+              className={`btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border whitespace-nowrap cursor-pointer ${
                 onlySafe
-                  ? 'bg-cyan-500/15 border-[#00F0FF] text-[#00F0FF]'
-                  : 'bg-[#0C1428] border-[#1A2542] text-slate-300 hover:border-cyan-500/40'
+                  ? 'glow-btn-crimson border-transparent text-white'
+                  : 'bg-white border-rose-200 text-red-700 hover:border-red-400 shadow-[0_4px_12px_-5px_rgba(220,38,38,0.2)]'
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
@@ -165,13 +165,13 @@ export const FeaturedGames: React.FC<FeaturedGamesProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => setFavoritesOnly((v) => !v)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border whitespace-nowrap transition-colors cursor-pointer ${
+                className={`btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border whitespace-nowrap cursor-pointer ${
                   favoritesOnly
-                    ? 'bg-rose-500/20 border-rose-400 text-rose-200'
-                    : 'bg-[#0C1428] border-[#1A2542] text-slate-300 hover:border-rose-400/40'
+                    ? 'glow-btn-crimson border-transparent text-white'
+                    : 'bg-white border-rose-200 text-rose-700 hover:border-rose-400'
                 }`}
               >
-                <Heart className={`w-3.5 h-3.5 shrink-0 ${favoritesOnly ? 'fill-rose-400 text-rose-400' : 'text-rose-400'}`} />
+                <Heart className={`w-3.5 h-3.5 shrink-0 ${favoritesOnly ? 'fill-white text-white' : 'text-rose-500'}`} />
                 <span>Saved ({favoriteIds.length})</span>
               </button>
             )}
@@ -185,7 +185,7 @@ export const FeaturedGames: React.FC<FeaturedGamesProps> = React.memo(({
                   setFavoritesOnly(false);
                   setSortBy('default');
                 }}
-                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-[11px] font-bold text-slate-400 hover:text-white cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-[11px] font-bold text-slate-500 hover:text-red-700 cursor-pointer whitespace-nowrap"
               >
                 <X className="w-3 h-3" />
                 <span>Clear</span>
@@ -194,12 +194,12 @@ export const FeaturedGames: React.FC<FeaturedGamesProps> = React.memo(({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <ArrowUpDown className="w-3.5 h-3.5 text-[#00F0FF] shrink-0 hidden sm:block" />
+            <ArrowUpDown className="w-3.5 h-3.5 text-red-600 shrink-0 hidden sm:block" />
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as CatalogSortOption)}
               aria-label="Sort catalog panels"
-              className="px-2 py-1.5 rounded-xl bg-[#0C1428] border border-[#1A2542] text-slate-200 text-[11px] font-bold focus:outline-none focus:border-[#00F0FF] cursor-pointer max-w-[125px] sm:max-w-none"
+              className="px-2.5 py-1.5 rounded-xl bg-rose-50/50 border border-rose-200 text-slate-800 text-[11px] font-bold focus:outline-none focus:border-red-500 cursor-pointer max-w-[125px] sm:max-w-none"
             >
               <option value="default">Featured</option>
               <option value="popular">Popular</option>
@@ -214,8 +214,8 @@ export const FeaturedGames: React.FC<FeaturedGamesProps> = React.memo(({
 
         {/* Catalog Sections or Empty State */}
         {sections.length === 0 ? (
-          <div className="glass-panel rounded-2xl p-10 text-center space-y-3">
-            <p className="text-slate-300 text-sm font-bold">
+          <div className="bg-white border border-slate-200 shadow-xs rounded-2xl p-10 text-center space-y-3">
+            <p className="text-slate-700 text-sm font-bold">
               No panels match the active filters.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2">
@@ -228,7 +228,7 @@ export const FeaturedGames: React.FC<FeaturedGamesProps> = React.memo(({
                     setFavoritesOnly(false);
                     setSortBy('default');
                   }}
-                  className="px-4 py-2 rounded-xl bg-[#111C38] hover:bg-[#19284D] border border-cyan-500/40 text-cyan-200 text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 text-xs font-bold uppercase tracking-wide transition-colors cursor-pointer"
                 >
                   Clear Quick Filters
                 </button>
@@ -237,7 +237,7 @@ export const FeaturedGames: React.FC<FeaturedGamesProps> = React.memo(({
                 <button
                   type="button"
                   onClick={onResetCategory}
-                  className="px-4 py-2 rounded-xl bg-[#00D8F5] hover:bg-[#3CE9FF] text-[#04101E] text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer"
+                  className="glow-btn-crimson btn-tactile px-4 py-2 rounded-xl text-white text-xs font-bold uppercase tracking-wide cursor-pointer"
                 >
                   Show All Panels
                 </button>
@@ -252,8 +252,7 @@ export const FeaturedGames: React.FC<FeaturedGamesProps> = React.memo(({
 
             return (
               <div key={section.id} id={`catalog-section-${section.id}`} className="space-y-4 sm:space-y-5">
-                {/* Category Section Header */}
-                <div className="relative pb-3 border-b border-[#16203A]">
+                <div className="relative pb-3 border-b border-slate-200">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div
@@ -262,10 +261,10 @@ export const FeaturedGames: React.FC<FeaturedGamesProps> = React.memo(({
                         <SectionIcon className="w-4 h-4 sm:w-5 sm:h-5" />
                       </div>
                       <div className="min-w-0">
-                        <h2 className="font-display text-base sm:text-xl font-black tracking-wide uppercase text-white leading-tight">
+                        <h2 className="font-display text-base sm:text-xl font-extrabold tracking-tight uppercase text-slate-900 leading-tight">
                           {displayTitle}
                         </h2>
-                        <p className="text-[11px] sm:text-xs text-slate-400 font-medium truncate">
+                        <p className="text-[11px] sm:text-xs text-slate-500 font-medium truncate">
                           {section.subtitle}
                         </p>
                       </div>
@@ -281,7 +280,6 @@ export const FeaturedGames: React.FC<FeaturedGamesProps> = React.memo(({
                   />
                 </div>
 
-                {/* Product Cards Grid */}
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-5">
                   {section.items.map((game, idx) => (
                     <PanelProductCard
@@ -303,19 +301,19 @@ export const FeaturedGames: React.FC<FeaturedGamesProps> = React.memo(({
           })
         )}
 
-        {/* Recently Viewed Compact Strip (from sessionStorage) */}
+        {/* Recently Viewed Compact Strip */}
         {recentGames.length > 0 && (
           <div className="pt-2">
             <div className="flex items-center justify-between mb-2.5">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-300">
-                <Clock className="w-3.5 h-3.5 text-[#00F0FF]" />
+              <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-700">
+                <Clock className="w-3.5 h-3.5 text-red-600" />
                 <span>{language === 'bn' ? 'সম্প্রতি দেখা প্যানেল' : 'Recently Viewed'}</span>
               </div>
               {onClearRecentlyViewed && (
                 <button
                   type="button"
                   onClick={onClearRecentlyViewed}
-                  className="text-[11px] text-slate-500 hover:text-slate-300 font-semibold cursor-pointer"
+                  className="text-[11px] text-slate-500 hover:text-red-700 font-semibold cursor-pointer"
                 >
                   Clear
                 </button>
@@ -327,16 +325,16 @@ export const FeaturedGames: React.FC<FeaturedGamesProps> = React.memo(({
                   key={`recent-${rg.id}`}
                   type="button"
                   onClick={() => onSelectGame(rg.id)}
-                  className="shrink-0 flex items-center gap-2.5 px-3 py-2 rounded-xl glass-panel hover:border-[#00F0FF]/55 transition-colors cursor-pointer"
+                  className="btn-tactile shrink-0 flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white border border-rose-200/80 hover:border-red-400 shadow-xs cursor-pointer"
                 >
                   <img
                     src={rg.image}
                     alt={rg.name}
-                    className="w-8 h-8 rounded-lg object-cover border border-slate-700 shrink-0"
+                    className="w-8 h-8 rounded-lg object-cover border border-rose-100 shrink-0"
                   />
                   <div className="text-left">
-                    <span className="text-xs font-bold text-white block max-w-[130px] truncate">{rg.name}</span>
-                    <span className="text-[10px] text-[#00F0FF] font-mono-num font-bold">
+                    <span className="text-xs font-bold text-slate-900 block max-w-[130px] truncate">{rg.name}</span>
+                    <span className="text-[10px] text-red-600 font-mono-num font-bold">
                       {rg.categoryLabel}
                     </span>
                   </div>

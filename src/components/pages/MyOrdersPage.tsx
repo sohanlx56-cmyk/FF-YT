@@ -79,7 +79,6 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
   const [hiddenKeyOrderIds, setHiddenKeyOrderIds] = useState<Record<string, boolean>>({});
   const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
 
-  // Track pending manual orders across real-time updates to celebrate live Admin approvals
   const prevPendingOrderIdsRef = useRef<Set<string>>(new Set());
   const hasInitializedTrackerRef = useRef<boolean>(false);
 
@@ -127,13 +126,9 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
 
     if (newlyApproved.length > 0) {
       try {
-        confetti({
-          particleCount: 55,
-          spread: 60,
-          origin: { y: 0.7 }
-        });
+        confetti({ particleCount: 55, spread: 60, origin: { y: 0.7 } });
       } catch {
-        // ignore headless confetti fallback
+        // ignore headless fallback
       }
       const first = newlyApproved[0];
       showToast(
@@ -151,12 +146,12 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
   if (!isAuthenticated || !user) {
     return (
       <div className="py-12 max-w-md mx-auto px-4 text-center">
-        <div className="glass-floating rounded-3xl p-8 space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-cyan-500/15 text-cyan-400 border border-cyan-500/30 flex items-center justify-center mx-auto">
+        <div className="bg-white border border-slate-200 shadow-sm rounded-3xl p-8 space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 border border-blue-200 flex items-center justify-center mx-auto">
             <ShoppingBag className="w-7 h-7" />
           </div>
-          <h2 className="text-xl font-black text-white">Sign In to View Your Orders</h2>
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <h2 className="text-xl font-black text-slate-900">Sign In to View Your Orders</h2>
+          <p className="text-xs text-slate-500 leading-relaxed">
             Your order history, license keys, and deposit receipts are strictly private to your account. Please log in to view your purchases.
           </p>
         </div>
@@ -164,7 +159,6 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
     );
   }
 
-  // Strictly enforce per-user UID isolation
   const myOrders = orders.filter(
     (order) =>
       order.userId === user.uid ||
@@ -250,7 +244,6 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
     })
   ].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
 
-  // Manual QR orders or deposits waiting for Admin verification (never Wallet orders)
   const pendingApprovalEntries = unifiedEntries.filter((e) => e.isManualPending);
 
   const filteredEntries = unifiedEntries.filter((entry) => {
@@ -306,7 +299,7 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
   const renderPaymentBadge = (badge: PaymentStatus) => {
     if (badge === 'PAID') {
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold whitespace-nowrap">
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold whitespace-nowrap">
           <CheckCircle2 className="w-3 h-3" />
           <span>Payment: PAID</span>
         </span>
@@ -314,14 +307,14 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
     }
     if (badge === 'REJECTED') {
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-300 text-[11px] font-bold whitespace-nowrap">
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold whitespace-nowrap">
           <XCircle className="w-3 h-3" />
           <span>Payment: REJECTED</span>
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[11px] font-bold whitespace-nowrap">
+      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[11px] font-bold whitespace-nowrap">
         <Clock className="w-3 h-3" />
         <span>Payment: PENDING</span>
       </span>
@@ -332,7 +325,7 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
     const labelPrefix = kind === 'deposit' ? 'Credit' : 'Delivery';
     if (badge === 'DELIVERED') {
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 text-[11px] font-bold whitespace-nowrap">
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-bold whitespace-nowrap">
           <ShieldCheck className="w-3 h-3" />
           <span>{labelPrefix}: {kind === 'deposit' ? 'CREDITED' : 'DELIVERED'}</span>
         </span>
@@ -340,7 +333,7 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
     }
     if (badge === 'REJECTED') {
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-300 text-[11px] font-bold whitespace-nowrap">
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold whitespace-nowrap">
           <XCircle className="w-3 h-3" />
           <span>{labelPrefix}: REJECTED</span>
         </span>
@@ -348,13 +341,13 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
     }
     if (badge === 'CANCELLED') {
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-800 border border-slate-600 text-slate-300 text-[11px] font-bold whitespace-nowrap">
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-bold whitespace-nowrap">
           <span>{labelPrefix}: CANCELLED</span>
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[11px] font-bold whitespace-nowrap">
+      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[11px] font-bold whitespace-nowrap">
         <Clock className="w-3 h-3" />
         <span>{labelPrefix}: PENDING</span>
       </span>
@@ -368,13 +361,13 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
   return (
     <div className="py-6 sm:py-10 max-w-4xl mx-auto px-4 sm:px-6 space-y-6">
       {/* Header & Filter Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-white">
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
               My Orders & Deposits
             </h1>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-slate-500 mt-1">
               Track real-time payment verification, instant wallet deliveries, and purchased keys
             </p>
           </div>
@@ -389,20 +382,19 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
                   autoSend: true,
                 })
               }
-              className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0C2138] hover:bg-[#112D4D] border border-cyan-500/40 text-cyan-200 text-xs font-bold cursor-pointer transition-colors"
+              className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-xs font-bold cursor-pointer transition-colors"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#00F0FF]" />
-              <span>AI Order Help</span>
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>AI Help</span>
             </button>
 
             <button
               type="button"
               onClick={handleManualRefresh}
               disabled={isRefreshing}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#101426] hover:bg-slate-800 border border-slate-700 text-cyan-300 text-xs font-bold shrink-0 cursor-pointer disabled:opacity-60 transition-colors"
-              title="Sync latest status from server"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold shrink-0 cursor-pointer disabled:opacity-60 transition-colors shadow-xs"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-blue-600' : ''}`} />
               <span>{isRefreshing ? 'Syncing' : 'Refresh'}</span>
             </button>
           </div>
@@ -424,10 +416,10 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setFilterStatus(tab.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer backdrop-blur-md ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer border ${
                 filterStatus === tab.id
-                  ? 'bg-[#0C243D]/90 border border-[#00F0FF] text-white shadow-[0_0_14px_rgba(0,240,255,0.2)]'
-                  : 'glass-panel text-slate-300 hover:text-white hover:border-cyan-500/40'
+                  ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
               }`}
             >
               {tab.label}
@@ -436,64 +428,64 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
         </div>
       </div>
 
-      {/* Real-Time Customer Activity Summary Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-        <div className="glass-panel rounded-2xl p-3 sm:p-3.5">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+      {/* Summary KPI Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="bg-white border border-slate-200 shadow-xs rounded-2xl p-3.5">
+          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
             Wallet Balance
           </span>
-          <span className="font-mono-num text-lg sm:text-xl font-black text-emerald-400">
+          <span className="font-mono-num text-lg sm:text-xl font-black text-emerald-700">
             ৳{user.walletBalance ?? user.balance ?? 0}
           </span>
         </div>
-        <div className="glass-panel rounded-2xl p-3 sm:p-3.5">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+        <div className="bg-white border border-slate-200 shadow-xs rounded-2xl p-3.5">
+          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
             Completed Orders
           </span>
-          <span className="font-mono-num text-lg sm:text-xl font-black text-white">
+          <span className="font-mono-num text-lg sm:text-xl font-black text-slate-900">
             {myOrders.filter((o) => resolveOrderDualStatus(o).deliveryBadge === 'DELIVERED').length}
           </span>
         </div>
-        <div className="glass-panel rounded-2xl p-3 sm:p-3.5">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+        <div className="bg-white border border-slate-200 shadow-xs rounded-2xl p-3.5">
+          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
             Keys Unlocked
           </span>
-          <span className="font-mono-num text-lg sm:text-xl font-black text-[#00F0FF]">
+          <span className="font-mono-num text-lg sm:text-xl font-black text-blue-600">
             {myOrders.reduce((acc, o) => acc + extractOrderKeys(o).length, 0)}
           </span>
         </div>
-        <div className="glass-panel rounded-2xl p-3 sm:p-3.5">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+        <div className="bg-white border border-slate-200 shadow-xs rounded-2xl p-3.5">
+          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
             Pending Review
           </span>
-          <span className={`font-mono-num text-lg sm:text-xl font-black ${pendingApprovalEntries.length > 0 ? 'text-amber-400' : 'text-slate-300'}`}>
+          <span className={`font-mono-num text-lg sm:text-xl font-black ${pendingApprovalEntries.length > 0 ? 'text-amber-600' : 'text-slate-700'}`}>
             {pendingApprovalEntries.length}
           </span>
         </div>
       </div>
 
-      {/* Pending Payment Approval Banner (ONLY for manual QR orders / deposits) */}
+      {/* Pending Payment Approval Banner */}
       {pendingApprovalEntries.length > 0 && (
         <section
           aria-label="Pending Payment Approvals"
-          className="rounded-2xl sm:rounded-3xl bg-amber-950/35 backdrop-blur-xl border border-amber-500/45 p-4 sm:p-5 space-y-3 shadow-lg"
+          className="rounded-2xl sm:rounded-3xl bg-amber-50 border border-amber-200 p-4 sm:p-5 space-y-3 shadow-xs"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0">
                 <Clock className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="text-sm font-black text-amber-200">
+                <h2 className="text-sm font-black text-amber-900">
                   Pending Payment Verification ({pendingApprovalEntries.length})
                 </h2>
-                <p className="text-[11px] text-amber-300/80">
-                  Manual QR payments are verified by Admin before key delivery or wallet credit. Updates automatically in real time.
+                <p className="text-[11px] text-amber-800/85">
+                  bKash, Nagad & UPI Transaction IDs are verified by Admin before key delivery or wallet credit.
                 </p>
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-black uppercase tracking-wider whitespace-nowrap">
-              WAITING FOR ADMIN APPROVAL
+            <span className="px-2.5 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-800 text-[10px] font-black uppercase tracking-wider whitespace-nowrap">
+              Waiting Approval
             </span>
           </div>
 
@@ -501,31 +493,28 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
             {pendingApprovalEntries.slice(0, 4).map((pending) => (
               <div
                 key={`pending-${pending.kind}-${pending.id}`}
-                className="p-3 rounded-2xl bg-[#0b1020]/90 border border-amber-500/30 flex items-center justify-between gap-3 text-xs"
+                className="p-3 rounded-2xl bg-white border border-amber-200 flex items-center justify-between gap-3 text-xs shadow-xs"
               >
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono font-black text-white">{pending.refCode}</span>
-                    <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">
-                      {pending.paymentMethod}
+                    <span className="font-mono font-black text-slate-900">{pending.refCode}</span>
+                    <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-blue-50 text-blue-700">
+                      {pending.paymentMethod === 'payhub' ? 'Hosted Gateway' : pending.paymentMethod}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-300 truncate">{pending.title}</p>
-                  <p className="text-[10px] text-slate-400 font-mono truncate">
-                    TrxID: <strong className="text-amber-300">{pending.transactionReference || 'Proof Attached'}</strong>
-                  </p>
-                  <p className="text-[10px] text-slate-500 tabular-nums">
-                    Submitted: {new Date(pending.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                  <p className="text-[11px] text-slate-600 truncate">{pending.title}</p>
+                  <p className="text-[10px] text-slate-500 font-mono truncate">
+                    TrxID: <strong className="text-amber-700">{pending.transactionReference || 'Pending Verification'}</strong>
                   </p>
                 </div>
 
                 <div className="text-right shrink-0 space-y-1">
-                  <span className="block font-black text-emerald-400 tabular-nums">৳{pending.amount}</span>
+                  <span className="block font-black text-emerald-700 tabular-nums">৳{pending.amount}</span>
                   {pending.rawOrder && (
                     <button
                       type="button"
                       onClick={() => setSelectedOrder(pending.rawOrder!)}
-                      className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 text-[10px] font-bold cursor-pointer transition-colors"
+                      className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold cursor-pointer transition-colors"
                     >
                       View Details
                     </button>
@@ -539,36 +528,36 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
 
       {/* Search Input */}
       <div className="relative">
-        <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-cyan-400" />
+        <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
           type="text"
-          placeholder="Search by Order/Deposit ID (e.g. #6832), Transaction ID, or Game Name..."
+          placeholder="Search by Order/Deposit ID, Transaction ID, or Game Name..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full pl-10 pr-4 py-3 rounded-2xl glass-panel text-white placeholder-slate-500 text-xs sm:text-sm focus:outline-none focus:border-[#00F0FF]"
+          className="w-full pl-10 pr-4 py-3 rounded-2xl bg-white border border-slate-200 shadow-xs text-slate-900 placeholder-slate-400 text-xs sm:text-sm focus:outline-none focus:border-blue-500"
         />
       </div>
 
       {isLoadingData && filteredEntries.length === 0 ? (
-        <div className="glass-floating rounded-3xl p-10 text-center space-y-3">
-          <div className="w-10 h-10 rounded-full border-2 border-cyan-500/30 border-t-cyan-400 animate-spin mx-auto" />
-          <p className="text-xs text-slate-400 font-medium">Loading your private orders & deposits...</p>
+        <div className="bg-white border border-slate-200 rounded-3xl p-10 text-center space-y-3">
+          <div className="w-10 h-10 rounded-full border-2 border-blue-200 border-t-blue-600 animate-spin mx-auto" />
+          <p className="text-xs text-slate-500 font-medium">Loading your private orders & deposits...</p>
         </div>
       ) : filteredEntries.length === 0 ? (
-        <div className="glass-floating rounded-3xl p-10 text-center">
-          <div className="w-14 h-14 rounded-2xl bg-slate-800/80 text-slate-400 flex items-center justify-center mx-auto mb-3">
+        <div className="bg-white border border-slate-200 shadow-xs rounded-3xl p-10 text-center">
+          <div className="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
             <ShoppingBag className="w-7 h-7" />
           </div>
-          <h3 className="text-base font-bold text-white">No Orders Found</h3>
-          <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto mb-4">
-            You don't have any orders or deposits matching your criteria. Start topping up or purchasing digital panels now!
+          <h3 className="text-base font-bold text-slate-900">No Orders Found</h3>
+          <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto mb-4">
+            You don't have any orders or deposits matching your criteria.
           </p>
           <button
             type="button"
             onClick={onExploreGames}
-            className="px-5 py-2.5 rounded-xl bg-[#00C4E2] hover:bg-[#22E4FF] text-[#03121E] font-black text-xs uppercase tracking-wider shadow-lg transition-colors cursor-pointer"
+            className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs uppercase tracking-wide shadow-xs transition-colors cursor-pointer"
           >
-            Explore Games & Products
+            Explore Panels
           </button>
         </div>
       ) : (
@@ -581,24 +570,23 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
             return (
               <div
                 key={`${entry.kind}-${entry.id}`}
-                className="glass-floating hover:border-cyan-500/45 rounded-2xl sm:rounded-3xl p-4 sm:p-6 transition-all space-y-4"
+                className="bg-white border border-slate-200 hover:border-blue-300 shadow-xs hover:shadow-sm rounded-2xl sm:rounded-3xl p-4 sm:p-6 transition-all space-y-4"
               >
-                {/* Header Row: ID, Timestamp, Separated Payment & Delivery Badges */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-800/80 gap-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-2.5">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono text-base font-black text-white">
+                    <span className="font-mono text-base font-black text-slate-900">
                       {entry.refCode}
                     </span>
                     <button
                       type="button"
                       onClick={() => handleCopyKey(refCopyToken, entry.refCode, 'Reference ID')}
                       aria-label={`Copy reference ${entry.refCode}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-cyan-300 cursor-pointer transition-colors"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[10px] font-bold text-slate-700 cursor-pointer transition-colors"
                     >
                       {copiedKeyId === refCopyToken ? (
                         <>
-                          <Check className="w-2.5 h-2.5 text-emerald-400" />
-                          <span className="text-emerald-300">Copied</span>
+                          <Check className="w-2.5 h-2.5 text-emerald-600" />
+                          <span className="text-emerald-700">Copied</span>
                         </>
                       ) : (
                         <>
@@ -608,17 +596,17 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
                       )}
                     </button>
                     {entry.kind === 'deposit' ? (
-                      <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold flex items-center gap-1">
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold flex items-center gap-1">
                         <Wallet className="w-3 h-3" />
                         WALLET DEPOSIT
                       </span>
                     ) : entry.paymentMethod === 'wallet' ? (
-                      <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold flex items-center gap-1">
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold flex items-center gap-1">
                         <Wallet className="w-3 h-3" />
                         WALLET INSTANT
                       </span>
                     ) : null}
-                    <span className="text-xs text-slate-400 tabular-nums">
+                    <span className="text-xs text-slate-500 tabular-nums">
                       {new Date(entry.createdAt).toLocaleString('en-GB', {
                         day: '2-digit',
                         month: 'short',
@@ -635,12 +623,11 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
                   </div>
                 </div>
 
-                {/* Body: Thumbnail + Product Meta + Amount */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex items-start gap-3.5 min-w-0">
-                    <div className="w-12 h-12 rounded-xl overflow-hidden border border-slate-700 bg-black shrink-0 flex items-center justify-center">
+                    <div className="w-12 h-12 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 shrink-0 flex items-center justify-center">
                       {entry.kind === 'deposit' ? (
-                        <Wallet className="w-6 h-6 text-emerald-400" />
+                        <Wallet className="w-6 h-6 text-emerald-600" />
                       ) : (
                         <SafeImage
                           src={entry.imageUrl || ''}
@@ -652,91 +639,82 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
                     </div>
 
                     <div className="space-y-1 min-w-0">
-                      <h4 className="font-bold text-white text-sm sm:text-base truncate">
+                      <h4 className="font-bold text-slate-900 text-sm sm:text-base truncate">
                         {entry.title}
                       </h4>
-                      <p className="text-xs text-cyan-300 font-medium">
-                        {entry.subtitle}
-                      </p>
+                      <p className="text-xs text-blue-700 font-semibold">{entry.subtitle}</p>
                       {entry.playerId && entry.playerId !== 'UID-DIRECT' && (
-                        <p className="text-xs text-slate-400 font-mono">
-                          UID / Player: <strong className="text-slate-200">{entry.playerId}</strong>
+                        <p className="text-xs text-slate-500 font-mono">
+                          UID / Player: <strong className="text-slate-800">{entry.playerId}</strong>
                         </p>
                       )}
                       {entry.transactionReference && (
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400 font-mono">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 font-mono">
                           <span>
-                            TrxID: <strong className="text-slate-200">{entry.transactionReference}</strong> ({entry.paymentMethod.toUpperCase()})
+                            TrxID: <strong className="text-slate-800">{entry.transactionReference}</strong> ({entry.paymentMethod.toUpperCase()})
                           </span>
                           <button
                             type="button"
                             onClick={() => handleCopyKey(trxCopyToken, entry.transactionReference!, 'Transaction ID')}
-                            aria-label={`Copy transaction reference ${entry.transactionReference}`}
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-800/80 hover:bg-slate-700 text-[10px] font-sans font-bold text-cyan-300 cursor-pointer"
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-sans font-bold text-slate-700 cursor-pointer"
                           >
                             {copiedKeyId === trxCopyToken ? (
-                              <>
-                                <Check className="w-2.5 h-2.5 text-emerald-400" />
-                                <span className="text-emerald-300">Copied</span>
-                              </>
+                              <span className="text-emerald-700">Copied</span>
                             ) : (
-                              <>
-                                <Copy className="w-2.5 h-2.5" />
-                                <span>Copy</span>
-                              </>
+                              <span>Copy</span>
                             )}
                           </button>
                         </div>
                       )}
                       {entry.isManualPending && (
-                        <p className="text-[11px] text-amber-300 font-semibold">
+                        <p className="text-[11px] text-amber-700 font-semibold">
                           Status: Waiting for Admin Approval
                         </p>
                       )}
                       {entry.rejectionReason && (
-                        <p className="text-[11px] text-rose-400">Reason: {entry.rejectionReason}</p>
+                        <p className="text-[11px] text-rose-600">Reason: {entry.rejectionReason}</p>
                       )}
                     </div>
                   </div>
 
                   <div className="text-left sm:text-right shrink-0">
-                    <span className="text-[11px] text-slate-400 block">Total Amount</span>
-                    <div className="text-xl font-black text-emerald-400 tabular-nums">
+                    <span className="text-[11px] text-slate-500 block">Total Amount</span>
+                    <div className="text-xl font-black text-emerald-700 tabular-nums">
                       ৳{entry.amount}
                     </div>
                     {entry.bonusAmount && entry.bonusAmount > 0 ? (
-                      <span className="text-[11px] font-bold text-cyan-300 tabular-nums">
+                      <span className="text-[11px] font-bold text-blue-600 tabular-nums">
                         (+৳{entry.bonusAmount} bonus)
                       </span>
                     ) : null}
                   </div>
                 </div>
 
-                {/* Live Visual Progress Strip (Orders: 4-step, Deposits: 3-step) */}
+                {/* Progress Strip */}
                 {entry.kind === 'order' && entry.rawOrder ? (
-                  <div className="grid grid-cols-4 gap-1.5 px-3 py-2 rounded-xl bg-[#070B16] border border-[#17213B]">
+                  <div className="grid grid-cols-4 gap-1.5 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200">
                     {computeOrderProgressSteps(entry.rawOrder).map((st) => (
                       <div key={st.key} className="flex items-center gap-1.5 min-w-0">
                         <span
                           className={`w-2 h-2 rounded-full shrink-0 ${
                             st.state === 'completed'
-                              ? 'bg-emerald-400'
+                              ? 'bg-emerald-500'
                               : st.state === 'active'
-                              ? 'bg-[#00F0FF] animate-pulse'
+                              ? 'bg-blue-600 animate-pulse'
                               : st.state === 'error'
                               ? 'bg-rose-500'
-                              : 'bg-slate-700'
+                              : 'bg-slate-300'
                           }`}
                         />
                         <span
                           className={`text-[10px] font-bold truncate ${
                             st.state === 'completed'
-                              ? 'text-emerald-300'
+                              ? 'text-emerald-700'
                               : st.state === 'active'
-                              ? 'text-[#00F0FF]'
+                              ? 'text-blue-700'
                               : st.state === 'error'
-                              ? 'text-rose-300'
-                              : 'text-slate-500'
+                              ? 'text-rose-700'
+                              : 'text-slate-400'
                           }`}
                         >
                           {st.label}
@@ -745,7 +723,7 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
                     ))}
                   </div>
                 ) : entry.kind === 'deposit' ? (
-                  <div className="grid grid-cols-3 gap-1.5 px-3 py-2 rounded-xl bg-[#070B16] border border-[#17213B]">
+                  <div className="grid grid-cols-3 gap-1.5 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200">
                     {[
                       { label: 'Submitted', state: 'completed' },
                       {
@@ -761,23 +739,23 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
                         <span
                           className={`w-2 h-2 rounded-full shrink-0 ${
                             st.state === 'completed'
-                              ? 'bg-emerald-400'
+                              ? 'bg-emerald-500'
                               : st.state === 'active'
-                              ? 'bg-[#00F0FF] animate-pulse'
+                              ? 'bg-blue-600 animate-pulse'
                               : st.state === 'error'
                               ? 'bg-rose-500'
-                              : 'bg-slate-700'
+                              : 'bg-slate-300'
                           }`}
                         />
                         <span
                           className={`text-[10px] font-bold truncate ${
                             st.state === 'completed'
-                              ? 'text-emerald-300'
+                              ? 'text-emerald-700'
                               : st.state === 'active'
-                              ? 'text-[#00F0FF]'
+                              ? 'text-blue-700'
                               : st.state === 'error'
-                              ? 'text-rose-300'
-                              : 'text-slate-500'
+                              ? 'text-rose-700'
+                              : 'text-slate-400'
                           }`}
                         >
                           {st.label}
@@ -787,11 +765,11 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
                   </div>
                 ) : null}
 
-                {/* Inline Delivered Product Key Viewer (Instant Wallet & Approved Orders) */}
+                {/* Delivered Keys Box */}
                 {entry.deliveredKeys.length > 0 && (
-                  <div className="p-3.5 rounded-2xl bg-[#08121f] border border-cyan-500/35 space-y-2">
+                  <div className="p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
+                      <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
                         <Key className="w-3.5 h-3.5" />
                         <span>
                           Delivered Product Key{entry.deliveredKeys.length > 1 ? `s (${entry.deliveredKeys.length})` : ''}
@@ -805,7 +783,7 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
                             [entry.id]: !prev[entry.id]
                           }))
                         }
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold cursor-pointer transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer transition-colors"
                       >
                         {isKeysHidden ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
                         <span>{isKeysHidden ? 'Reveal Key' : 'Hide Key'}</span>
@@ -819,16 +797,15 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
                         return (
                           <div
                             key={copyToken}
-                            className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-black/70 border border-slate-700"
+                            className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-emerald-200"
                           >
-                            <span className="font-mono text-xs sm:text-sm font-bold text-emerald-400 break-all select-all">
+                            <span className="font-mono text-xs sm:text-sm font-bold text-emerald-700 break-all select-all">
                               {isKeysHidden ? '••••-••••-••••-••••' : code}
                             </span>
                             <button
                               type="button"
                               onClick={() => handleCopyKey(copyToken, code)}
-                              aria-label={`Copy key ${idx + 1} for ${entry.refCode}`}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
                             >
                               {isCopied ? (
                                 <>
@@ -850,9 +827,9 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
                 )}
 
                 {/* Footer Actions */}
-                <div className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-[11px] text-slate-400">
-                    Method: <strong className="text-white uppercase">{entry.paymentMethod}</strong>
+                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] text-slate-500">
+                    Method: <strong className="text-slate-800 uppercase">{entry.paymentMethod}</strong>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -861,27 +838,25 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
                         <button
                           type="button"
                           onClick={() => handleCopyReceipt(entry.rawOrder!)}
-                          title="Copy order receipt"
-                          className="px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                         >
-                          <Copy className="w-3.5 h-3.5 text-emerald-400" />
+                          <Copy className="w-3.5 h-3.5 text-emerald-600" />
                           <span>Copy Receipt</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDownloadReceipt(entry.rawOrder!)}
-                          title="Download text receipt"
-                          className="px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                         >
-                          <Download className="w-3.5 h-3.5 text-[#00F0FF]" />
+                          <Download className="w-3.5 h-3.5 text-blue-600" />
                           <span className="hidden sm:inline">.txt</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setSelectedOrder(entry.rawOrder!)}
-                          className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                          className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                         >
-                          <FileText className="w-3.5 h-3.5 text-cyan-400" />
+                          <FileText className="w-3.5 h-3.5 text-blue-600" />
                           <span>Details</span>
                         </button>
                       </>
@@ -891,9 +866,9 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
                       <button
                         type="button"
                         onClick={() => onTrackOrder(entry.refCode)}
-                        className="px-3 py-1.5 rounded-xl bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-500/40 text-cyan-300 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
                       >
-                        <span>Track Status</span>
+                        <span>Track</span>
                         <ChevronRight className="w-3.5 h-3.5" />
                       </button>
                     )}
@@ -902,7 +877,7 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
                       href={`https://wa.me/8801799882211?text=${encodeURIComponent(`Hello 2XESHOP, inquiring about ${entry.refCode}`)}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+                      className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition-colors"
                     >
                       <span>Support</span>
                       <ExternalLink className="w-3 h-3" />
@@ -915,7 +890,6 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
         </div>
       )}
 
-      {/* Order Details Modal */}
       <OrderDetailModal
         order={selectedOrder}
         product={selectedModalProduct}

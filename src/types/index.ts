@@ -37,6 +37,10 @@ export interface TopUpPackage {
   availableKeysCount?: number;
   downloadUrl?: string;
   setupGuide?: string;
+  fulfillmentMode?: 'local_stock' | 'supplier_api';
+  supplierApiId?: string;
+  supplierProductCode?: string;
+  supplierDurationCode?: string;
 }
 
 export interface GameField {
@@ -167,6 +171,12 @@ export interface Order {
   notes?: string;
   couponCode?: string;
   discountAmount?: number;
+  fulfillmentMode?: 'local_stock' | 'supplier_api';
+  supplierApiId?: string;
+  supplierProductCode?: string;
+  supplierDurationCode?: string;
+  supplierStatus?: 'PENDING' | 'SUCCESS' | 'FAILED';
+  supplierError?: string;
 }
 
 export interface Deposit {
@@ -393,7 +403,9 @@ export interface SiteSettings {
   youtubeUrl: string;
   telegramChannelUrl: string;
   telegramContactUrl: string;
+  telegramGroupUrl?: string;
   whatsappNumber: string;
+  whatsappGroupUrl?: string;
   facebookUrl?: string;
   isMaintenanceMode: boolean;
   maintenanceMessage?: string;
@@ -466,6 +478,7 @@ export interface SiteSettings {
     updatedAt: string;
   };
   preventDuplicateTrx?: boolean;
+  lockedAdminOrigin?: string;
   telegramBot: {
     botToken: string;
     chatId: string;
@@ -581,5 +594,50 @@ export interface BackupSnapshot {
     customPages: number;
   };
   payloadJson: string;
+}
+
+export type SupplierApiAuthType = 'bearer' | 'header' | 'query' | 'body';
+
+export interface SupplierApiProvider {
+  id: string;
+  name: string;
+  baseUrl: string;
+  orderEndpoint: string;
+  balanceEndpoint?: string;
+  httpMethod: 'POST' | 'GET';
+  contentType?: 'json' | 'form'; // 'form' sends application/x-www-form-urlencoded (e.g. licencedashboard.store)
+  authType: SupplierApiAuthType;
+  authKeyName: string; // e.g. 'Authorization', 'X-API-Token', 'X-API-Key', or 'api_key'
+  apiKey?: string; // Stored strictly in admin-only /supplierApis collection or left blank when using apiKeyEnvVar
+  apiKeyEnvVar?: string; // Optional server env var name e.g. 'SUPPLIER_REZZ_API_KEY' (recommended)
+  maskedKeyPreview?: string;
+  requestBodyTemplate: string;
+  responseKeyPath: string; // e.g. 'key', 'data.key', 'data.keys.0'
+  balancePath?: string; // e.g. 'balance', 'data.balance'
+  customHeadersJson?: string;
+  enabled: boolean;
+  notes?: string;
+  lastTestStatus?: 'SUCCESS' | 'FAILED';
+  lastTestMessage?: string;
+  lastTestedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SupplierApiLog {
+  id: string;
+  providerId: string;
+  providerName: string;
+  action: 'TEST' | 'BUY_KEY' | 'BALANCE';
+  orderId?: string;
+  orderDocId?: string;
+  gameId?: string;
+  packageId?: string;
+  status: 'SUCCESS' | 'FAILED';
+  httpStatus?: number;
+  latencyMs?: number;
+  keysCount?: number;
+  errorMessage?: string;
+  createdAt: string;
 }
 

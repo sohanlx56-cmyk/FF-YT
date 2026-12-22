@@ -17,40 +17,40 @@ export const ToastContainer: React.FC = () => {
         return (
           <div
             key={toast.id}
-            className={`pointer-events-auto relative overflow-hidden rounded-2xl border backdrop-blur-2xl p-4 shadow-2xl transition-all duration-300 animate-in slide-in-from-top-5 fade-in ${
+            className={`pointer-events-auto relative overflow-hidden rounded-2xl border bg-white/95 backdrop-blur-xl p-4 shadow-[0_14px_38px_rgba(15,23,42,0.14)] transition-all duration-300 animate-in slide-in-from-top-5 fade-in ${
               isSuccess
-                ? 'bg-[#09181a]/95 border-emerald-400/80 text-emerald-100 shadow-[0_12px_36px_rgba(16,185,129,0.3)] ring-1 ring-emerald-400/30'
+                ? 'border-emerald-200'
                 : isError
-                ? 'bg-[#1c0812]/95 border-rose-500/80 text-rose-100 shadow-[0_12px_36px_rgba(244,63,94,0.3)] ring-1 ring-rose-500/30'
+                ? 'border-rose-200'
                 : isWarning
-                ? 'bg-[#1c1206]/95 border-amber-400/80 text-amber-100 shadow-[0_12px_36px_rgba(245,158,11,0.3)] ring-1 ring-amber-400/30'
-                : 'bg-[#081329]/95 border-cyan-400/80 text-cyan-100 shadow-[0_12px_36px_rgba(0,240,255,0.3)] ring-1 ring-cyan-400/30'
+                ? 'border-amber-200'
+                : 'border-blue-200'
             }`}
           >
-            {/* Top ambient highlight line */}
+            {/* Top accent bar */}
             <div
-              className={`absolute top-0 left-0 right-0 h-[2px] ${
+              className={`absolute top-0 left-0 right-0 h-[3px] ${
                 isSuccess
-                  ? 'bg-gradient-to-r from-transparent via-emerald-400 to-transparent'
+                  ? 'bg-emerald-500'
                   : isError
-                  ? 'bg-gradient-to-r from-transparent via-rose-500 to-transparent'
+                  ? 'bg-rose-500'
                   : isWarning
-                  ? 'bg-gradient-to-r from-transparent via-amber-400 to-transparent'
-                  : 'bg-gradient-to-r from-transparent via-cyan-400 to-transparent'
+                  ? 'bg-amber-500'
+                  : 'bg-blue-600'
               }`}
             />
 
             <div className="flex items-start gap-3">
-              {/* Icon Container with glowing background */}
+              {/* Icon Container */}
               <div
-                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-lg ${
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
                   isSuccess
-                    ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-400/40 shadow-emerald-950/60'
+                    ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
                     : isError
-                    ? 'bg-rose-500/20 text-rose-400 border border-rose-400/40 shadow-rose-950/60'
+                    ? 'bg-rose-50 text-rose-600 border-rose-200'
                     : isWarning
-                    ? 'bg-amber-500/20 text-amber-400 border border-amber-400/40 shadow-amber-950/60'
-                    : 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 shadow-cyan-950/60'
+                    ? 'bg-amber-50 text-amber-600 border-amber-200'
+                    : 'bg-blue-50 text-blue-600 border-blue-200'
                 }`}
               >
                 {isSuccess && <CheckCircle2 className="w-5 h-5" />}
@@ -63,27 +63,27 @@ export const ToastContainer: React.FC = () => {
               <div className="flex-1 min-w-0 pr-1">
                 <div className="flex items-center gap-2 mb-0.5">
                   <span
-                    className={`text-[9px] font-black uppercase tracking-widest px-1.5 py-0.2 rounded border ${
+                    className={`text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded border ${
                       isSuccess
-                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                         : isError
-                        ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
                         : isWarning
-                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                        : 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                        : 'bg-blue-50 text-blue-700 border-blue-200'
                     }`}
                   >
                     {isSuccess ? 'SUCCESS' : isError ? 'ALERT' : isWarning ? 'WARNING' : 'NOTICE'}
                   </span>
-                  <span className="text-[10px] text-slate-400 font-mono">2XESHOP</span>
+                  <span className="text-[10px] text-blue-600 font-bold font-mono">FF YT SHOP</span>
                 </div>
 
-                <h4 className="text-sm font-extrabold text-white tracking-wide leading-tight">
+                <h4 className="text-sm font-extrabold text-slate-900 tracking-tight leading-tight">
                   {toast.title}
                 </h4>
 
                 {toast.message && (
-                  <p className="text-xs mt-1 text-slate-300 leading-relaxed break-words font-medium">
+                  <p className="text-xs mt-1 text-slate-600 leading-relaxed break-words font-medium">
                     {toast.message}
                   </p>
                 )}
@@ -93,7 +93,7 @@ export const ToastContainer: React.FC = () => {
               <button
                 type="button"
                 onClick={() => removeToast(toast.id)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors shrink-0 -mt-1 -mr-1 cursor-pointer"
+                className="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-100 transition-colors shrink-0 -mt-1 -mr-1 cursor-pointer"
                 aria-label="Dismiss notification"
               >
                 <X className="w-4 h-4" />
@@ -101,16 +101,16 @@ export const ToastContainer: React.FC = () => {
             </div>
 
             {/* Bottom Progress Countdown Bar */}
-            <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/40 overflow-hidden">
+            <div className="absolute bottom-0 left-0 right-0 h-1 bg-slate-100 overflow-hidden">
               <div
                 className={`h-full animate-toast-progress ${
                   isSuccess
-                    ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]'
+                    ? 'bg-emerald-500'
                     : isError
-                    ? 'bg-rose-500 shadow-[0_0_8px_#f43f5e]'
+                    ? 'bg-rose-500'
                     : isWarning
-                    ? 'bg-amber-400 shadow-[0_0_8px_#fbbf24]'
-                    : 'bg-cyan-400 shadow-[0_0_8px_#22d3ee]'
+                    ? 'bg-amber-500'
+                    : 'bg-blue-600'
                 }`}
               />
             </div>

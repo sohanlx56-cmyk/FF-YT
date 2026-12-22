@@ -2,69 +2,437 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Represents a customer or administrator account profile in 2XESHOP",
+      "description": "Customer or admin account profile with strict wallet balance controls.",
       "type": "object",
       "properties": {
-        "uid": { "type": "string", "description": "Unique Firebase Authentication UID" },
-        "name": { "type": "string", "description": "Display name of customer" },
-        "email": { "type": "string", "format": "email", "description": "Customer registered email" },
-        "phone": { "type": "string", "description": "Phone number or WhatsApp contact" },
-        "balance": { "type": "number", "description": "Wallet balance in BDT (৳)" },
-        "walletBalance": { "type": "number", "description": "Synced wallet balance in BDT (৳)" },
-        "totalOrders": { "type": "number", "description": "Total completed orders count" },
-        "totalSpent": { "type": "number", "description": "Total amount spent in BDT" },
-        "lastOrderId": { "type": "string", "description": "Last atomic wallet order document ID" },
-        "role": { "type": "string", "enum": ["customer", "admin"], "description": "Access control role" },
-        "isBanned": { "type": "boolean", "description": "Account suspension status" },
-        "createdAt": { "type": "string", "description": "Account registration timestamp" }
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "name": { "type": "string", "maxLength": 120 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "balance": { "type": "number" },
+        "walletBalance": { "type": "number" },
+        "totalOrders": { "type": "number" },
+        "totalSpent": { "type": "number" },
+        "role": { "type": "string", "enum": ["customer", "user", "reseller", "admin"] },
+        "resellerTier": { "type": "string", "enum": ["silver", "gold", "vip"] },
+        "isBanned": { "type": "boolean" },
+        "lastOrderId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
       },
-      "required": ["uid", "email", "balance", "role"]
+      "required": ["uid", "email", "role"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Storefront gaming panel/service product catalog item and its duration packages.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "slug": { "type": "string" },
+        "name": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 60 },
+        "productType": { "type": "string", "enum": ["id_topup", "voucher", "game_key", "service"] },
+        "panelStatus": { "type": "string", "enum": ["safe", "testing", "maintenance"] },
+        "soldCount": { "type": "number" },
+        "packages": { "type": "array" }
+      },
+      "required": ["id", "name", "category", "packages"]
     },
     "Order": {
       "title": "Order",
-      "description": "Store purchase order for panel key or digital recharge",
+      "description": "Customer order record supporting wallet atomic checkout, manual TrxID, PayHub, and Supplier API fulfillment.",
       "type": "object",
       "properties": {
-        "orderId": { "type": "string", "description": "Customer-facing order number" },
-        "userId": { "type": "string", "description": "UID of placing user" },
-        "gameName": { "type": "string", "description": "Name of game or panel" },
-        "packageName": { "type": "string", "description": "Duration or package title" },
-        "quantity": { "type": "number", "description": "Purchased quantity" },
-        "totalPrice": { "type": "number", "description": "Amount in BDT" },
-        "paymentMethod": { "type": "string", "description": "wallet, bkash, nagad, or upi" },
-        "paymentStatus": { "type": "string", "enum": ["PAID", "VERIFICATION_PENDING", "REJECTED"] },
+        "id": { "type": "string" },
+        "orderId": { "type": "string", "maxLength": 80 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "gameId": { "type": "string", "maxLength": 128 },
+        "packageId": { "type": "string", "maxLength": 128 },
+        "quantity": { "type": "number" },
+        "totalPrice": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["wallet", "bkash", "nagad", "payhub", "upi", "rocket", "binance"] },
+        "paymentStatus": { "type": "string", "enum": ["UNPAID", "VERIFICATION_PENDING", "APPROVED", "PAID", "REJECTED", "REFUNDED"] },
         "deliveryStatus": { "type": "string", "enum": ["PENDING", "DELIVERED", "REJECTED", "CANCELLED"] },
-        "orderStatus": { "type": "string", "enum": ["Completed", "Delivered", "Payment Verification", "Pending", "Rejected"] },
-        "digitalCode": { "type": "string", "description": "Delivered secret key" }
+        "orderStatus": { "type": "string" },
+        "transactionReference": { "type": "string", "maxLength": 120 },
+        "digitalCode": { "type": "string", "maxLength": 4000 },
+        "fulfillmentMode": { "type": "string", "enum": ["local_stock", "supplier_api"] },
+        "supplierApiId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
       },
-      "required": ["orderId", "totalPrice", "paymentMethod", "orderStatus"]
+      "required": ["id", "userId", "gameId", "packageId", "quantity", "totalPrice", "paymentMethod", "paymentStatus"]
     },
     "Deposit": {
       "title": "Deposit",
-      "description": "Wallet deposit request for verification",
+      "description": "Wallet top-up request via bKash, Nagad, or PayHub UPI/Paytm.",
       "type": "object",
       "properties": {
-        "amount": { "type": "number", "description": "Deposit amount in BDT" },
-        "paymentMethod": { "type": "string", "description": "Gateway used" },
-        "userId": { "type": "string", "description": "UID of customer" },
-        "status": { "type": "string", "enum": ["UNPAID", "VERIFICATION_PENDING", "COMPLETED", "REJECTED"] },
-        "depositScreenshot": { "type": "string", "description": "Storage URL or proof data" }
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "transactionReference": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["UNPAID", "VERIFICATION_PENDING", "APPROVED", "COMPLETED", "REJECTED"] },
+        "credited": { "type": "boolean" },
+        "approved": { "type": "boolean" },
+        "createdAt": { "type": "string" }
       },
-      "required": ["amount", "paymentMethod", "status"]
+      "required": ["id", "userId", "amount", "status"]
+    },
+    "LicenseKey": {
+      "title": "LicenseKey",
+      "description": "Admin-managed license key inventory (never publicly readable while AVAILABLE).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "gameId": { "type": "string" },
+        "packageId": { "type": "string" },
+        "duration": { "type": "string" },
+        "keyCode": { "type": "string" },
+        "status": { "type": "string", "enum": ["AVAILABLE", "DELIVERED"] },
+        "customerUid": { "type": "string" },
+        "orderId": { "type": "string" },
+        "hwidStatus": { "type": "string", "enum": ["UNBOUND", "BOUND", "BLOCKED"] }
+      },
+      "required": ["id", "gameId", "packageId", "keyCode", "status"]
+    },
+    "KeySlot": {
+      "title": "KeySlot",
+      "description": "Public non-secret stock availability slot paired 1:1 with LicenseKey (zero keyCode/PII).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "gameId": { "type": "string" },
+        "packageId": { "type": "string" },
+        "duration": { "type": "string" },
+        "status": { "type": "string", "enum": ["AVAILABLE", "DELIVERED"] },
+        "claimedByUid": { "type": "string" },
+        "orderId": { "type": "string" }
+      },
+      "required": ["id", "gameId", "packageId", "status"]
+    },
+    "UserKey": {
+      "title": "UserKey",
+      "description": "Customer-owned delivered license key with single-use HWID binding.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "orderRef": { "type": "string" },
+        "gameName": { "type": "string" },
+        "code": { "type": "string" },
+        "status": { "type": "string", "enum": ["COMPLETED", "PENDING"] },
+        "hwidStatus": { "type": "string", "enum": ["UNBOUND", "BOUND", "BLOCKED"] }
+      },
+      "required": ["id", "userId", "code", "status"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Global storefront branding, banners, theme, categories, and public links.",
+      "type": "object",
+      "properties": {
+        "websiteUrl": { "type": "string" },
+        "isMaintenanceMode": { "type": "boolean" },
+        "seoTitle": { "type": "string" }
+      }
+    },
+    "PaymentMethod": {
+      "title": "PaymentMethod",
+      "description": "Public payment gateway configuration (wallet, bKash, Nagad, PayHub).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["id", "name", "enabled"]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Storefront promotional discount coupon.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "code": { "type": "string" },
+        "discountPercent": { "type": "number" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["id", "code", "discountPercent", "active"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer review moderated by Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "author": { "type": "string" },
+        "rating": { "type": "number" },
+        "comment": { "type": "string" },
+        "status": { "type": "string", "enum": ["APPROVED", "PENDING", "REJECTED"] }
+      },
+      "required": ["id", "author", "rating", "comment"]
+    },
+    "Proof": {
+      "title": "Proof",
+      "description": "Admin-published delivery proof card.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "imageUrl": { "type": "string" }
+      },
+      "required": ["id", "title", "imageUrl"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer support ticket linked to user email.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "subject": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED"] }
+      },
+      "required": ["id", "email", "subject", "message", "status"]
+    },
+    "LiveFeedItem": {
+      "title": "LiveFeedItem",
+      "description": "Public zero-PII recent purchase feed entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "maskedCustomer": { "type": "string" },
+        "gameName": { "type": "string" },
+        "amount": { "type": "number" }
+      },
+      "required": ["id", "gameName", "amount"]
+    },
+    "CustomPage": {
+      "title": "CustomPage",
+      "description": "Dynamic CMS page created by Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "slug": { "type": "string" },
+        "title": { "type": "string" },
+        "published": { "type": "boolean" }
+      },
+      "required": ["id", "slug", "title", "published"]
+    },
+    "LiveChatThread": {
+      "title": "LiveChatThread",
+      "description": "Private customer-to-admin support chat thread.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "RESOLVED"] }
+      },
+      "required": ["id", "userId", "status"]
+    },
+    "LiveChatMessage": {
+      "title": "LiveChatMessage",
+      "description": "Message inside a private live chat thread.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "sender": { "type": "string", "enum": ["customer", "admin"] },
+        "text": { "type": "string" }
+      },
+      "required": ["id", "sender", "text"]
+    },
+    "SupplierApiProvider": {
+      "title": "SupplierApiProvider",
+      "description": "Admin-only external panel reseller API configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "orderEndpoint": { "type": "string" },
+        "httpMethod": { "type": "string", "enum": ["POST", "GET"] },
+        "authType": { "type": "string", "enum": ["bearer", "header", "query", "body"] },
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["id", "name", "orderEndpoint", "enabled"]
+    },
+    "SupplierApiLog": {
+      "title": "SupplierApiLog",
+      "description": "Admin-only audit log of Supplier API test and key-buy requests (keys masked).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "providerId": { "type": "string" },
+        "action": { "type": "string", "enum": ["TEST", "BUY_KEY", "BALANCE"] },
+        "status": { "type": "string", "enum": ["SUCCESS", "FAILED"] }
+      },
+      "required": ["id", "providerId", "action", "status"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted admin/staff membership record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Admin-only operational audit log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "timestamp": { "type": "string" }
+      },
+      "required": ["id", "action", "timestamp"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Admin-only accounting expense record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "amount": { "type": "number" }
+      },
+      "required": ["id", "title", "amount"]
+    },
+    "AutomationRule": {
+      "title": "AutomationRule",
+      "description": "Admin-only automation rule configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["id", "name", "enabled"]
+    },
+    "BackupSnapshot": {
+      "title": "BackupSnapshot",
+      "description": "Admin-only configuration backup snapshot.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "label": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "label", "createdAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Customer profiles and wallet balance storage"
+      "description": "User profiles and wallet balance ledger (owner or admin read)."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Per-user mirrored orders."
+    },
+    "/users/{userId}/deposits/{depositId}": {
+      "schema": { "$ref": "#/entities/Deposit" },
+      "description": "Per-user mirrored deposits."
+    },
+    "/users/{userId}/keys/{keyId}": {
+      "schema": { "$ref": "#/entities/UserKey" },
+      "description": "Customer-owned delivered license keys."
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
-      "description": "Store orders and key delivery history"
+      "description": "Storewide order records with atomic wallet deduction."
     },
     "/deposits/{depositId}": {
       "schema": { "$ref": "#/entities/Deposit" },
-      "description": "Wallet deposit requests and payment screenshots"
+      "description": "Wallet deposit requests."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Public product catalog and duration packages."
+    },
+    "/keys/{keyId}": {
+      "schema": { "$ref": "#/entities/LicenseKey" },
+      "description": "Protected license key vault."
+    },
+    "/keySlots/{keyId}": {
+      "schema": { "$ref": "#/entities/KeySlot" },
+      "description": "Public zero-secret key stock availability slots."
+    },
+    "/site_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Global storefront settings."
+    },
+    "/paymentMethods/{methodId}": {
+      "schema": { "$ref": "#/entities/PaymentMethod" },
+      "description": "Enabled payment gateways."
+    },
+    "/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/Coupon" },
+      "description": "Promotional discount coupons."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Customer reviews."
+    },
+    "/proofs/{proofId}": {
+      "schema": { "$ref": "#/entities/Proof" },
+      "description": "Delivery proof gallery."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Customer support tickets."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin allowlist."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Admin-only audit trail."
+    },
+    "/liveFeed/{feedId}": {
+      "schema": { "$ref": "#/entities/LiveFeedItem" },
+      "description": "Public zero-PII recent orders ticker."
+    },
+    "/customPages/{pageId}": {
+      "schema": { "$ref": "#/entities/CustomPage" },
+      "description": "Dynamic CMS pages."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Admin-only expense records."
+    },
+    "/automationRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/AutomationRule" },
+      "description": "Admin-only automation rules."
+    },
+    "/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/BackupSnapshot" },
+      "description": "Admin-only backup snapshots."
+    },
+    "/liveChats/{chatId}": {
+      "schema": { "$ref": "#/entities/LiveChatThread" },
+      "description": "Private live chat threads."
+    },
+    "/liveChats/{chatId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/LiveChatMessage" },
+      "description": "Messages inside private live chat threads."
+    },
+    "/supplierApis/{providerId}": {
+      "schema": { "$ref": "#/entities/SupplierApiProvider" },
+      "description": "Admin-only external panel reseller API configs."
+    },
+    "/supplierLogs/{logId}": {
+      "schema": { "$ref": "#/entities/SupplierApiLog" },
+      "description": "Admin-only supplier API audit logs."
     }
   }
 }

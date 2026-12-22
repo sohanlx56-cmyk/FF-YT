@@ -4,17 +4,13 @@ import { useOrder } from '../../context/OrderContext';
 import { 
   DollarSign, 
   ShoppingBag, 
-  Users, 
   Clock, 
   CheckCircle2, 
   Key, 
-  AlertTriangle, 
   ArrowUpRight, 
   Eye, 
   Check, 
   X,
-  Sparkles,
-  ExternalLink,
   ShieldAlert,
   TrendingUp,
   Palette,
@@ -25,8 +21,7 @@ import {
   Activity
 } from 'lucide-react';
 import { DashboardWidgetPrefs, Order } from '../../types';
-import { DEFAULT_SITE_SETTINGS } from '../../data/mockData';
-import { countAvailableKeysForPackage } from '../../utils/pricingAndStock';
+import { DEFAULT_SITE_SETTINGS } from '../../data/storeDefaults';
 
 interface AdminDashboardProps {
   onNavigateTab: (tab: string) => void;
@@ -48,7 +43,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onPreviewScreenshot
 }) => {
   const { 
-    products, 
     keyStock, 
     approveOrder, 
     rejectOrder, 
@@ -60,7 +54,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const { orders, deposits, liveFeed } = useOrder();
 
   const [rejectModalOrder, setRejectModalOrder] = useState<Order | null>(null);
-  const [rejectReason, setRejectReason] = useState('Payment screenshot invalid or amount mismatch.');
+  const [rejectReason, setRejectReason] = useState('Transaction ID invalid or amount mismatch.');
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
 
   const widgets: DashboardWidgetPrefs = {
@@ -92,8 +86,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   
   const availableKeys = keyStock.filter(k => k.status === 'AVAILABLE').length;
   const soldKeys = keyStock.filter(k => k.status === 'DELIVERED').length;
-  const totalVaultKeys = availableKeys + soldKeys;
-  const vaultAvailPct = totalVaultKeys > 0 ? Math.round((availableKeys / totalVaultKeys) * 100) : 0;
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const todayRevenue = approvedOrders
@@ -102,16 +94,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const openSupportTickets = (supportTickets || []).filter(t => t.status !== 'RESOLVED').length;
   const openLiveChats = (liveChats || []).filter(c => c.status === 'OPEN').length;
-
-  // Low stock packages: key-backed packages with < 3 available keys
-  const lowStockAlerts = (products || []).flatMap(prod => 
-    (prod.packages || []).map(pkg => ({
-      gameName: prod.name,
-      packageName: pkg.name,
-      duration: pkg.duration,
-      count: countAvailableKeysForPackage(keyStock, prod.id, pkg.id, pkg.duration || pkg.name)
-    })).filter(item => item.count < 3)
-  );
 
   const handleApprove = async (orderId: string) => {
     await approveOrder(orderId);
@@ -235,13 +217,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         <button
           type="button"
-          onClick={() => onNavigateTab('keys')}
+          onClick={() => onNavigateTab('supplier-api')}
           className="btn-tactile glass-panel hover:border-cyan-400/50 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
         >
           <div>
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Restock Alerts</span>
-            <span className={`font-mono-num text-sm font-black ${lowStockAlerts.length > 0 ? 'text-rose-300' : 'text-emerald-400'}`}>
-              {lowStockAlerts.length} Package{lowStockAlerts.length === 1 ? '' : 's'}
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">API Auto-Buy</span>
+            <span className="font-mono-num text-sm font-black text-emerald-400">
+              Live Ready
             </span>
           </div>
           <ArrowUpRight className="w-4 h-4 text-slate-400 shrink-0" />
@@ -324,61 +306,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </span>
         </div>
 
-        {/* Available Keys Stock */}
+        {/* Live API Auto-Buy Fulfillment */}
         <div 
-          onClick={() => onNavigateTab('keys')}
+          onClick={() => onNavigateTab('supplier-api')}
           className="glass-floating cyber-rim-glow hover:border-cyan-400/55 rounded-2xl p-4 sm:p-5 flex flex-col justify-between cursor-pointer group transition-all"
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-              Secret Keys Stock
+              API Auto-Buy
             </span>
             <div className="w-8 h-8 rounded-xl bg-cyan-500/20 text-[#00F0FF] flex items-center justify-center">
               <Key className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-white font-mono-num">
-            <span className="text-[#00F0FF]">{availableKeys}</span>{' '}
-            <span className="text-xs text-slate-400 font-sans font-normal">available</span>
+          <div className="text-xl sm:text-2xl font-black text-white font-mono-num">
+            <span className="text-[#00F0FF]">LIVE</span>{' '}
+            <span className="text-xs text-emerald-400 font-sans font-bold">API Mode</span>
           </div>
           <div className="mt-1.5 space-y-1">
-            <div className="h-1.5 w-full rounded-full bg-slate-800/90 overflow-hidden">
-              <div
-                style={{ width: `${vaultAvailPct}%` }}
-                className="h-full rounded-full bg-gradient-to-r from-[#00F0FF] to-emerald-400"
-              />
-            </div>
             <span className="text-[10px] text-slate-400 block tabular-nums">
-              {soldKeys} Delivered · {vaultAvailPct}% Ready
+              {soldKeys} Delivered · Tap to manage APIs →
             </span>
           </div>
         </div>
 
       </div>
-      )}
-
-      {/* Low Stock Warning Callout if any */}
-      {widgets.lowStockAlerts && lowStockAlerts.length > 0 && (
-        <div className="p-4 rounded-2xl bg-[#191428] border border-purple-500/40 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-            <div>
-              <h4 className="text-xs font-bold text-white uppercase tracking-wider">
-                Low Stock Alert ({lowStockAlerts.length} items low)
-              </h4>
-              <p className="text-xs text-slate-300 mt-0.5">
-                Packages below 3 available keys: {lowStockAlerts.slice(0, 3).map(a => `${a.gameName} - ${a.packageName} (${a.count} left)`).join(', ')}
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={() => onNavigateTab('keys')}
-            className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shrink-0 transition-colors"
-          >
-            Stock Keys Now
-          </button>
-        </div>
       )}
 
       {/* Quick Action Studio Bar + 7-Day Revenue Analytics */}
@@ -539,7 +491,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <span>Pending Order Verification Queue</span>
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Customers waiting for payment screenshot verification & key dispatch.
+              Customers waiting for Transaction ID (TrxID) verification & key dispatch.
             </p>
           </div>
 
@@ -563,37 +515,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               >
                 {/* Order Information */}
                 <div className="flex items-start gap-3.5">
-                  {/* Screenshot Thumbnail */}
-                  {order.paymentScreenshot ? (
-                    <button
-                      type="button"
-                      onClick={() => onPreviewScreenshot(order.paymentScreenshot!, order.orderId)}
-                      className="w-16 h-16 rounded-xl overflow-hidden border-2 border-cyan-500/50 hover:border-cyan-400 relative group shrink-0 bg-black cursor-pointer shadow-md"
-                      title="Click to zoom screenshot"
-                    >
-                      <img
-                        src={order.paymentScreenshot}
-                        alt="Payment Proof"
-                        className="w-full h-full object-cover group-hover:scale-110 transition-transform"
-                      />
-                      <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                        <Eye className="w-4 h-4 text-white" />
-                      </div>
-                    </button>
-                  ) : (
-                    <div className="w-16 h-16 rounded-xl bg-slate-800 text-slate-500 border border-slate-700 flex flex-col items-center justify-center shrink-0 text-[10px] text-center p-1">
-                      <span>No Proof</span>
-                    </div>
-                  )}
+                  <div className="w-12 h-12 rounded-xl bg-[#0D1A32] border border-cyan-500/40 text-[#00F0FF] flex flex-col items-center justify-center shrink-0 text-[10px] font-black uppercase text-center p-1">
+                    <span>{order.paymentMethod === 'payhub' ? 'UPI' : order.paymentMethod.slice(0, 4)}</span>
+                  </div>
 
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono font-bold text-white text-sm">
                         {order.orderId}
                       </span>
                       <span className="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 text-[10px] font-bold uppercase">
-                        {order.paymentMethod}
+                        {order.paymentMethod === 'payhub' ? 'Hosted Gateway' : order.paymentMethod}
                       </span>
+                      {order.transactionReference && (
+                        <span className="px-2 py-0.5 rounded bg-cyan-950/70 border border-cyan-500/35 text-cyan-300 font-mono text-[10px] font-bold">
+                          TrxID: {order.transactionReference}
+                        </span>
+                      )}
                     </div>
 
                     <h4 className="font-bold text-white text-xs sm:text-sm mt-0.5">
@@ -604,9 +542,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       Customer: <strong className="text-slate-200">{order.customerName}</strong> ({order.customerEmail})
                     </p>
 
-                    {order.playerId && (
+                    {(order.senderPhone || order.playerId) && (
                       <p className="text-[11px] text-slate-400 font-mono">
-                        UID: <strong className="text-cyan-400">{order.playerId}</strong>
+                        {order.senderPhone ? `Sender: ${order.senderPhone}` : `UID: ${order.playerId}`}
                       </p>
                     )}
                   </div>

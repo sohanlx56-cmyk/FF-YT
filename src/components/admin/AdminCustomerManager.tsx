@@ -91,7 +91,7 @@ export const AdminCustomerManager: React.FC = () => {
 
   // Rejection modal
   const [rejectingDepositId, setRejectingDepositId] = useState<string | null>(null);
-  const [rejectionReason, setRejectionReason] = useState('Screenshot is blurry or transaction could not be verified');
+  const [rejectionReason, setRejectionReason] = useState('Transaction ID could not be verified or amount mismatch');
 
   // Ban confirmation modal
   const [confirmBanTarget, setConfirmBanTarget] = useState<UserProfile | null>(null);
@@ -291,7 +291,7 @@ export const AdminCustomerManager: React.FC = () => {
             Customer & Wallet Management
           </h2>
           <p className="text-xs text-gray-400 mt-1">
-            Review manual wallet deposit screenshots, approve funds, and manage customer credit.
+            Verify deposit Transaction IDs (TrxID) and Hosted Gateway statuses, approve funds, and manage customer credit.
           </p>
         </div>
 
@@ -420,7 +420,7 @@ export const AdminCustomerManager: React.FC = () => {
                     <th className="px-4 py-3 font-semibold">Deposit Ref</th>
                     <th className="px-4 py-3 font-semibold">Method</th>
                     <th className="px-4 py-3 font-semibold">Amount (BDT)</th>
-                    <th className="px-4 py-3 font-semibold">Payment Proof</th>
+                    <th className="px-4 py-3 font-semibold">Transaction Verification</th>
                     <th className="px-4 py-3 font-semibold">Date & Time</th>
                     <th className="px-4 py-3 font-semibold">Status</th>
                     <th className="px-4 py-3 font-semibold text-right">Actions</th>
@@ -472,21 +472,31 @@ export const AdminCustomerManager: React.FC = () => {
                               </span>
                             )}
                           </td>
-                          <td className="px-4 py-3">
-                            {screenshot ? (
-                              <button
-                                onClick={() => setSelectedScreenshot({
-                                  url: screenshot,
-                                  refId: dep.depositRef,
-                                  amount: dep.amount,
-                                  customer: 'Wallet Deposit'
-                                })}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-950/60 border border-cyan-500/40 text-cyan-300 hover:bg-cyan-900/80 transition-colors"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                                <span>View Proof</span>
-                              </button>
-                            ) : method === 'payhub' ? (
+                          <td className="px-4 py-3 space-y-1">
+                            {dep.transactionReference && (
+                              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#070B16] border border-cyan-500/35 font-mono text-[11px] text-cyan-300">
+                                <span className="select-all font-bold">{dep.transactionReference}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(dep.transactionReference!);
+                                    setCopiedDepositRef(`trx-${dep.id}`);
+                                    toast.success('TrxID Copied', { description: dep.transactionReference });
+                                    setTimeout(() => setCopiedDepositRef(null), 1600);
+                                  }}
+                                  title="Copy TrxID"
+                                  className="p-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                                >
+                                  {copiedDepositRef === `trx-${dep.id}` ? <Check className="w-2.5 h-2.5 text-emerald-400" /> : <Copy className="w-2.5 h-2.5" />}
+                                </button>
+                              </div>
+                            )}
+                            {dep.senderPhone && (
+                              <div className="text-[10px] text-slate-400 font-mono">
+                                Sender: <span className="text-slate-200">{dep.senderPhone}</span>
+                              </div>
+                            )}
+                            {method === 'payhub' ? (
                               <span
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold ${
                                   dep.payhubTxnStatus === 'SUCCESS'
@@ -494,11 +504,24 @@ export const AdminCustomerManager: React.FC = () => {
                                     : 'bg-cyan-500/10 text-cyan-300 border border-cyan-500/30'
                                 }`}
                               >
-                                PayHub {dep.payhubTxnStatus || 'PENDING'}
+                                Hosted Gateway {dep.payhubTxnStatus || 'PENDING'}
                               </span>
-                            ) : (
-                              <span className="text-gray-500 italic text-[11px]">No screenshot</span>
-                            )}
+                            ) : screenshot ? (
+                              <button
+                                onClick={() => setSelectedScreenshot({
+                                  url: screenshot,
+                                  refId: dep.depositRef,
+                                  amount: dep.amount,
+                                  customer: 'Wallet Deposit'
+                                })}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-cyan-300 hover:bg-slate-700 text-[10px] cursor-pointer"
+                              >
+                                <Eye className="w-3 h-3" />
+                                <span>Legacy Proof</span>
+                              </button>
+                            ) : !dep.transactionReference ? (
+                              <span className="text-gray-500 italic text-[11px]">Pending TrxID</span>
+                            ) : null}
                           </td>
                           <td className="px-4 py-3 text-gray-400 text-[11px]">
                             {safeDate(dep.createdAt)}

@@ -1,16 +1,16 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
 import { getAnalytics, isSupported as isAnalyticsSupported, Analytics, logEvent } from "firebase/analytics";
-import { 
-  getAuth, 
-  Auth, 
-  GoogleAuthProvider, 
-  browserLocalPersistence, 
-  setPersistence 
+import {
+  getAuth,
+  Auth,
+  GoogleAuthProvider,
+  browserLocalPersistence,
+  setPersistence
 } from "firebase/auth";
-import { 
-  initializeFirestore, 
+import {
+  initializeFirestore,
   memoryLocalCache,
-  getFirestore, 
+  getFirestore,
   Firestore,
   doc,
   getDoc,
@@ -21,47 +21,90 @@ import {
   Query,
   CollectionReference
 } from "firebase/firestore";
-import { 
-  getStorage, 
-  FirebaseStorage, 
-  ref, 
-  uploadBytes, 
-  getDownloadURL 
+import {
+  getStorage,
+  FirebaseStorage,
+  ref,
+  uploadBytes,
+  getDownloadURL
 } from "firebase/storage";
-import { 
-  initializeAppCheck, 
+import {
+  initializeAppCheck,
   ReCaptchaV3Provider,
   AppCheck
 } from "firebase/app-check";
-import { 
-  getMessaging, 
-  isSupported as isMessagingSupported, 
-  Messaging, 
-  getToken 
+import {
+  getMessaging,
+  isSupported as isMessagingSupported,
+  Messaging,
+  getToken
 } from "firebase/messaging";
-import { 
-  getFunctions, 
-  Functions 
+import {
+  getFunctions,
+  Functions
 } from "firebase/functions";
+import appletFirebaseConfig from "../../firebase-applet-config.json";
 
-// Helper to sanitize config values against placeholders
-const sanitizeConfigValue = (val: string | undefined, fallback: string): string => {
-  if (!val || val.includes("YOUR_") || val.includes("your-") || val.includes("placeholder") || val.trim() === "") {
-    return fallback;
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+const MANAGED_FALLBACK_DB_ID = 'ai-studio-2xeshop-cb094c80-be6a-4c88-9fe8-2e7dee43e4fd';
+
+function normalizeFirestoreDatabaseId(raw?: string): string {
+  const val = (raw || '').trim();
+  if (!val) return MANAGED_FALLBACK_DB_ID;
+  if (
+    /^https?:\/\//i.test(val) ||
+    val.includes('/') ||
+    val.includes('firebaseio.com') ||
+    val.includes('firebasedatabase.app')
+  ) {
+    return MANAGED_FALLBACK_DB_ID;
   }
-  return val.trim();
+  return val;
+}
+
+export const isUsingCustomFirebaseEnv = false;
+
+const rawAppletDbId = (appletFirebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
+const resolvedManagedDbId = normalizeFirestoreDatabaseId(rawAppletDbId);
+
+export const firebaseConfig = {
+  apiKey: appletFirebaseConfig.apiKey,
+  authDomain: appletFirebaseConfig.authDomain,
+  projectId: appletFirebaseConfig.projectId,
+  storageBucket: appletFirebaseConfig.storageBucket,
+  messagingSenderId: appletFirebaseConfig.messagingSenderId,
+  appId: appletFirebaseConfig.appId,
+  measurementId: appletFirebaseConfig.measurementId || undefined,
+  databaseURL: undefined,
+  firestoreDatabaseId: resolvedManagedDbId
 };
 
-// Official Verified Firebase Project Configuration for 2XESHOP (xeshop-622db)
-export const firebaseConfig = {
-  apiKey: sanitizeConfigValue(import.meta.env.VITE_FIREBASE_API_KEY, "AIzaSyDX4cxKIkpBltL9Ysy1XEW_OzfJg62oFi8"),
-  authDomain: sanitizeConfigValue(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN, "xeshop-622db.firebaseapp.com"),
-  projectId: sanitizeConfigValue(import.meta.env.VITE_FIREBASE_PROJECT_ID, "xeshop-622db"),
-  storageBucket: sanitizeConfigValue(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET, "xeshop-622db.firebasestorage.app"),
-  messagingSenderId: sanitizeConfigValue(import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID, "959446254900"),
-  appId: sanitizeConfigValue(import.meta.env.VITE_FIREBASE_APP_ID, "1:959446254900:web:26ad1fa3372438acf4d161"),
-  measurementId: sanitizeConfigValue(import.meta.env.VITE_FIREBASE_MEASUREMENT_ID, "G-MSES42JD24")
-};
+export const firestoreDatabaseId: string = firebaseConfig.firestoreDatabaseId;
 
 let app: FirebaseApp;
 let auth: Auth;
@@ -84,51 +127,97 @@ try {
 
   // Enforce browser local persistence for zero re-login latency
   setPersistence(auth, browserLocalPersistence).catch((err) => {
-    console.warn('[2XESHOP Auth Persistence]:', err?.message);
+    console.warn('[FF YT SHOP Auth Persistence]:', err?.message);
   });
 
-  // REAL-TIME CROSS-DEVICE FIRESTORE INITIALIZATION:
-  // 1. memoryLocalCache(): eliminates stale IndexedDB disk cache so refreshes & mobile/desktop devices always sync live server state
-  // 2. experimentalAutoDetectLongPolling: true ensures smooth WebSocket/WebChannel with automatic proxy/mobile fallback
+  // Pass named database ID when configured; use default database for external projects
+  const useNamedDb = Boolean(firestoreDatabaseId && firestoreDatabaseId !== '(default)');
   try {
-    db = initializeFirestore(app, {
-      experimentalAutoDetectLongPolling: true,
-      localCache: memoryLocalCache()
-    });
-  } catch (fsInitErr) {
-    db = getFirestore(app);
+    db = useNamedDb
+      ? initializeFirestore(
+          app,
+          {
+            experimentalAutoDetectLongPolling: true,
+            localCache: memoryLocalCache()
+          },
+          firestoreDatabaseId
+        )
+      : initializeFirestore(app, {
+          experimentalAutoDetectLongPolling: true,
+          localCache: memoryLocalCache()
+        });
+  } catch {
+    db = useNamedDb ? getFirestore(app, firestoreDatabaseId) : getFirestore(app);
   }
 
-  // Firebase Storage initialization (pointing directly to verified bucket)
-  storage = getStorage(app, firebaseConfig.storageBucket);
+  storage = firebaseConfig.storageBucket
+    ? getStorage(app, firebaseConfig.storageBucket)
+    : getStorage(app);
 
-  // Cloud Functions initialization
   try {
     functions = getFunctions(app);
   } catch (fnErr) {
     console.warn('[Cloud Functions Init]:', fnErr);
   }
 
-  console.log('[2XESHOP] Connected to verified Firebase project:', firebaseConfig.projectId);
+  console.log('[2XESHOP] Connected to Firebase project:', firebaseConfig.projectId, 'DB:', firestoreDatabaseId);
 } catch (error) {
   console.error('[2XESHOP] Error initializing Firebase:', error);
-  app = initializeApp(firebaseConfig);
+  app = getApps().length ? getApp() : initializeApp(firebaseConfig);
   auth = getAuth(app);
   googleProvider = new GoogleAuthProvider();
-  db = getFirestore(app);
+  db = getFirestore(app, firestoreDatabaseId);
   storage = getStorage(app);
   functions = getFunctions(app);
 }
 
-// 1. Google Analytics 4 (Only initialized in supported browser contexts)
+// Structured Firestore Error Handler (surfaces operation, path, and auth context for rule diagnostics)
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth?.currentUser?.uid,
+      email: auth?.currentUser?.email,
+      emailVerified: auth?.currentUser?.emailVerified,
+      isAnonymous: auth?.currentUser?.isAnonymous,
+      tenantId: auth?.currentUser?.tenantId,
+      providerInfo:
+        auth?.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email
+        })) || []
+    },
+    operationType,
+    path
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+// Startup Firestore Connection Validation
+async function testConnection() {
+  if (typeof window === 'undefined' || !db) return;
+  try {
+    await getDocFromServer(doc(db, 'site_settings', 'global'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+testConnection();
+
+// 1. Google Analytics 4 (only initialized when measurementId is present and supported)
 export const analyticsPromise: Promise<Analytics | null> = (async () => {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === 'undefined' || !firebaseConfig.measurementId) return null;
   try {
     const supported = await isAnalyticsSupported();
     if (supported && app) {
-      const analyticsInstance = getAnalytics(app);
-      console.log('[2XESHOP Analytics] GA4 initialized for measurement ID:', firebaseConfig.measurementId);
-      return analyticsInstance;
+      return getAnalytics(app);
     }
   } catch (err) {
     console.warn('[2XESHOP Analytics notice]:', err);
@@ -142,31 +231,28 @@ export const logAnalyticsCustomEvent = async (eventName: string, eventParams?: R
     if (analytics) {
       logEvent(analytics, eventName, eventParams);
     }
-  } catch (e) {
+  } catch {
     // Non-blocking
   }
 };
 
-// 2. Firebase App Check & reCAPTCHA v3 Integration
+// 2. Firebase App Check & reCAPTCHA v3 Integration (optional when site key configured)
 export const appCheckPromise: Promise<AppCheck | null> = (async () => {
   if (typeof window === 'undefined') return null;
-  const recaptchaSiteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY;
+  const recaptchaSiteKey =
+    import.meta.env.VITE_RECAPTCHA_SITE_KEY || appletFirebaseConfig.recaptchaSiteKey || '';
   if (!recaptchaSiteKey || recaptchaSiteKey.trim() === '') {
-    // App Check is optional until site key is added to Firebase Console
     return null;
   }
 
   try {
-    // Enable debug token for local development / testing if flagged
     if (import.meta.env.DEV) {
       (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
     }
-    const appCheckInstance = initializeAppCheck(app, {
+    return initializeAppCheck(app, {
       provider: new ReCaptchaV3Provider(recaptchaSiteKey),
       isTokenAutoRefreshEnabled: true
     });
-    console.log('[2XESHOP AppCheck] reCAPTCHA v3 App Check active.');
-    return appCheckInstance;
   } catch (err) {
     console.warn('[2XESHOP AppCheck Notice]:', err);
     return null;
@@ -179,8 +265,7 @@ export const messagingPromise: Promise<Messaging | null> = (async () => {
   try {
     const supported = await isMessagingSupported();
     if (supported && app) {
-      const messagingInstance = getMessaging(app);
-      return messagingInstance;
+      return getMessaging(app);
     }
   } catch (err) {
     console.warn('[2XESHOP FCM Notice]:', err);
@@ -195,13 +280,11 @@ export const requestPushNotificationToken = async (): Promise<string | null> => 
 
     const permission = await Notification.requestPermission();
     if (permission !== 'granted') {
-      console.info('[FCM] Notification permission was not granted:', permission);
       return null;
     }
 
     const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY;
-    const token = await getToken(messaging, vapidKey ? { vapidKey } : undefined);
-    return token;
+    return await getToken(messaging, vapidKey ? { vapidKey } : undefined);
   } catch (err) {
     console.warn('[FCM Token Request Warning]:', err);
     return null;
@@ -241,7 +324,7 @@ export const uploadPaymentScreenshot = async (file: File, folderPath: string): P
   }
 };
 
-// 5. Server-Fresh Read Helpers (Bypass Local Cache for Cross-Device Sync)
+// 5. Server-Fresh Read Helpers
 export const fetchDocFresh = async (docRef: DocumentReference<any>) => {
   try {
     return await getDocFromServer(docRef);
@@ -265,15 +348,14 @@ export const verifyFirebaseConnection = async (): Promise<{ firestore: boolean; 
     await getDocFromServer(doc(db, 'site_settings', 'global'));
     return { firestore: true, auth: !!auth };
   } catch (err: any) {
-    // If client is offline or permissions error
-    return { 
-      firestore: false, 
-      auth: !!auth, 
-      error: err?.message || 'Firestore connection check failed' 
+    return {
+      firestore: false,
+      auth: !!auth,
+      error: err?.message || 'Firestore connection check failed'
     };
   }
 };
 
-export const isFirebaseConfigured = true;
+export const isFirebaseConfigured = Boolean(firebaseConfig.projectId && firebaseConfig.firestoreDatabaseId);
 
 export { app, auth, db, storage, googleProvider, functions };

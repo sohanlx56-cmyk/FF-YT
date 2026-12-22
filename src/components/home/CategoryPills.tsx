@@ -63,20 +63,23 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
   const counts = getCategoryCounts(products, categories);
 
   return (
-    <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-6 pb-1">
+    <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-6 pb-2">
       <div className="flex items-center justify-between mb-3">
-        <h2 className="font-display text-sm sm:text-base font-extrabold text-white uppercase tracking-wider flex items-center gap-2">
-          <LayoutGrid className="w-4 h-4 text-[#00F0FF]" />
+        <h2 className="font-display text-sm sm:text-base font-extrabold text-slate-900 uppercase tracking-wide flex items-center gap-2.5">
+          <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-red-600 via-rose-600 to-amber-500 text-white flex items-center justify-center shadow-[0_6px_16px_-2px_rgba(220,38,38,0.48)] shrink-0">
+            <LayoutGrid className="w-4 h-4" />
+          </span>
           <span>{language === 'bn' ? 'প্রোডাক্ট ক্যাটাগরি' : 'Product Categories'}</span>
         </h2>
 
-        <span className="font-mono-num text-[11px] text-slate-400 font-semibold">
+        <span className="font-mono-num text-[11px] text-red-700 font-bold bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-full shadow-[0_2px_10px_-3px_rgba(220,38,38,0.2)]">
           {counts.all} {counts.all === 1 ? 'Panel' : 'Panels'}
         </span>
       </div>
 
-      <div className="overflow-x-auto no-scrollbar pb-1">
-        <div className="flex items-center gap-2 min-w-max">
+      {/* Extra vertical padding prevents mobile Chrome from clipping icons or hover lift shadows */}
+      <div className="overflow-x-auto no-scrollbar pt-2 pb-3 -my-1 px-0.5">
+        <div className="flex items-center gap-2.5 min-w-max">
           {categories.map((cat) => {
             const isActive = selectedCategory === cat.id;
             const Icon = ICON_MAP[cat.icon] || Sparkles;
@@ -87,19 +90,23 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
                 key={cat.id}
                 type="button"
                 onClick={() => onSelectCategory(cat.id)}
-                className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-extrabold uppercase tracking-wider transition-all duration-200 cursor-pointer select-none whitespace-nowrap backdrop-blur-md ${
+                className={`btn-tactile inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wide cursor-pointer select-none whitespace-nowrap border leading-none ${
                   isActive
-                    ? 'bg-[#0C243D]/90 text-white border border-[#00F0FF] shadow-[0_0_18px_rgba(0,240,255,0.24)]'
-                    : 'bg-[#0B1122]/75 hover:bg-[#111A33]/90 text-slate-300 hover:text-white border border-[#1E2B4D] hover:border-cyan-500/45'
+                    ? 'glow-btn-crimson text-white border-transparent'
+                    : 'bg-white hover:bg-rose-50/90 text-slate-800 hover:text-red-700 border-rose-200/90 hover:border-red-400 shadow-[0_4px_14px_-6px_rgba(220,38,38,0.18)] hover:shadow-[0_12px_24px_-6px_rgba(220,38,38,0.32)]'
                 }`}
               >
-                <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[#00F0FF]' : 'text-slate-400'}`} />
-                <span>{language === 'bn' && cat.labelBn ? cat.labelBn : cat.label}</span>
+                <span className="w-4 h-4 flex items-center justify-center shrink-0">
+                  <Icon className={`w-4 h-4 block ${isActive ? 'text-white' : 'text-red-600'}`} />
+                </span>
+                <span className="leading-none">
+                  {language === 'bn' && cat.labelBn ? cat.labelBn : cat.label}
+                </span>
                 <span
-                  className={`font-mono-num text-[10px] px-1.5 py-0.5 rounded-md ${
+                  className={`font-mono-num text-[10px] px-1.5 py-1 rounded-md font-bold leading-none ${
                     isActive
-                      ? 'bg-[#00F0FF]/20 text-[#00F0FF]'
-                      : 'bg-[#121B33] text-slate-400'
+                      ? 'bg-white/25 text-white'
+                      : 'bg-rose-50 text-red-700 border border-rose-100'
                   }`}
                 >
                   {itemCount}

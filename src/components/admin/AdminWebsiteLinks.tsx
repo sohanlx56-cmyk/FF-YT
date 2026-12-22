@@ -20,7 +20,9 @@ export const AdminWebsiteLinks: React.FC = () => {
   const [youtubeUrl, setYoutubeUrl] = useState(siteSettings.youtubeUrl);
   const [telegramChannelUrl, setTelegramChannelUrl] = useState(siteSettings.telegramChannelUrl);
   const [telegramContactUrl, setTelegramContactUrl] = useState(siteSettings.telegramContactUrl);
+  const [telegramGroupUrl, setTelegramGroupUrl] = useState(siteSettings.telegramGroupUrl || '');
   const [whatsappNumber, setWhatsappNumber] = useState(siteSettings.whatsappNumber);
+  const [whatsappGroupUrl, setWhatsappGroupUrl] = useState(siteSettings.whatsappGroupUrl || '');
   const [navItems, setNavItems] = useState(siteSettings.navItems);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
@@ -39,7 +41,9 @@ export const AdminWebsiteLinks: React.FC = () => {
       youtubeUrl,
       telegramChannelUrl,
       telegramContactUrl,
+      telegramGroupUrl: telegramGroupUrl.trim(),
       whatsappNumber,
+      whatsappGroupUrl: whatsappGroupUrl.trim(),
       navItems
     });
     setSavedSuccess(true);
@@ -56,7 +60,7 @@ export const AdminWebsiteLinks: React.FC = () => {
           <span>Website Links & Navigation Control</span>
         </h2>
         <p className="text-xs text-slate-400 mt-0.5">
-          Manage official community links, YouTube channel, Telegram handles, and header navigation.
+          Manage official WhatsApp/Telegram contacts & group links shown in the corner Help menu, plus header navigation.
         </p>
       </div>
 
@@ -65,7 +69,7 @@ export const AdminWebsiteLinks: React.FC = () => {
         {/* Social & Community Links (Requirement 8) */}
         <div className="bg-[#101426] border border-slate-800 rounded-3xl p-5 sm:p-7 shadow-xl space-y-4">
           <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-            <span>Official Brand Links</span>
+            <span>Official Brand & Help Menu Links</span>
           </h3>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
@@ -100,13 +104,13 @@ export const AdminWebsiteLinks: React.FC = () => {
             <div>
               <label className="block text-slate-300 font-semibold mb-1 flex items-center gap-1.5">
                 <Send className="w-3.5 h-3.5 text-sky-400" />
-                <span>Official Telegram Channel</span>
+                <span>Telegram Channel URL</span>
               </label>
               <input
                 type="url"
-                required
                 value={telegramChannelUrl}
                 onChange={(e) => setTelegramChannelUrl(e.target.value)}
+                placeholder="https://t.me/your_channel"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-[#090c16] border border-slate-700 text-white font-mono focus:outline-none focus:border-cyan-400"
               />
             </div>
@@ -114,21 +118,35 @@ export const AdminWebsiteLinks: React.FC = () => {
             <div>
               <label className="block text-slate-300 font-semibold mb-1 flex items-center gap-1.5">
                 <Send className="w-3.5 h-3.5 text-sky-400" />
-                <span>Telegram Support Contact (@SOHAN_2XE)</span>
+                <span>Telegram Username / Direct Link</span>
               </label>
               <input
-                type="url"
-                required
+                type="text"
                 value={telegramContactUrl}
                 onChange={(e) => setTelegramContactUrl(e.target.value)}
+                placeholder="@your_username or https://t.me/your_username"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-[#090c16] border border-slate-700 text-white font-mono focus:outline-none focus:border-cyan-400"
               />
             </div>
 
-            <div className="sm:col-span-2">
+            <div>
+              <label className="block text-slate-300 font-semibold mb-1 flex items-center gap-1.5">
+                <Send className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Telegram Group Link (Help Menu)</span>
+              </label>
+              <input
+                type="url"
+                value={telegramGroupUrl}
+                onChange={(e) => setTelegramGroupUrl(e.target.value)}
+                placeholder="https://t.me/+your_group_invite"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#090c16] border border-slate-700 text-white font-mono focus:outline-none focus:border-cyan-400"
+              />
+            </div>
+
+            <div>
               <label className="block text-slate-300 font-semibold mb-1 flex items-center gap-1.5">
                 <Phone className="w-3.5 h-3.5 text-emerald-400" />
-                <span>WhatsApp Customer Support Number</span>
+                <span>WhatsApp Support Number</span>
               </label>
               <input
                 type="text"
@@ -136,6 +154,20 @@ export const AdminWebsiteLinks: React.FC = () => {
                 placeholder="+88017XXXXXXXX"
                 value={whatsappNumber}
                 onChange={(e) => setWhatsappNumber(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#090c16] border border-slate-700 text-white font-mono focus:outline-none focus:border-cyan-400"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-slate-300 font-semibold mb-1 flex items-center gap-1.5">
+                <Phone className="w-3.5 h-3.5 text-emerald-300" />
+                <span>WhatsApp Group Invite Link (Help Menu)</span>
+              </label>
+              <input
+                type="url"
+                value={whatsappGroupUrl}
+                onChange={(e) => setWhatsappGroupUrl(e.target.value)}
+                placeholder="https://chat.whatsapp.com/..."
                 className="w-full px-3.5 py-2.5 rounded-xl bg-[#090c16] border border-slate-700 text-white font-mono focus:outline-none focus:border-cyan-400"
               />
             </div>

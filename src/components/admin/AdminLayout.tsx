@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { 
   LayoutDashboard, 
   Package, 
-  Key, 
   ShoppingBag, 
   Users, 
   CreditCard, 
@@ -12,10 +11,8 @@ import {
   LogOut, 
   ExternalLink, 
   ShieldCheck, 
-  Bell, 
   Menu, 
   X,
-  ChevronRight,
   Palette,
   LayoutGrid,
   Gift,
@@ -29,13 +26,14 @@ import {
   MessageCircle,
   FileText,
   Sparkles,
-  Search
+  Search,
+  Webhook,
+  HardDrive
 } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
 import { useOrder } from '../../context/OrderContext';
 import { AdminDashboard } from './AdminDashboard';
 import { AdminProductManager } from './AdminProductManager';
-import { AdminKeyStockManager } from './AdminKeyStockManager';
 import { AdminOrderManager } from './AdminOrderManager';
 import { AdminCustomerManager } from './AdminCustomerManager';
 import { AdminPaymentSettings } from './AdminPaymentSettings';
@@ -54,6 +52,8 @@ import { AdminFinanceManager } from './AdminFinanceManager';
 import { AdminCrmAndChatManager } from './AdminCrmAndChatManager';
 import { AdminPageBuilder } from './AdminPageBuilder';
 import { AdminControlCenter } from './AdminControlCenter';
+import { AdminSupplierApiManager } from './AdminSupplierApiManager';
+import { AdminGoogleDriveManager } from './AdminGoogleDriveManager';
 import { ScreenshotModal } from './ScreenshotModal';
 import { CyberAmbientBackdrop } from '../common/CyberAmbientBackdrop';
 
@@ -77,7 +77,9 @@ export type AdminTab =
   | 'telegram'
   | 'links'
   | 'banners'
+  | 'supplier-api'
   | 'control-center'
+  | 'google-drive'
   | 'security';
 
 class AdminErrorBoundary extends React.Component<
@@ -135,7 +137,6 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onExitAdmin }) => {
   const {
     adminUser,
     isCloudAdminActive,
-    loginAdminWithGoogle,
     logoutAdmin,
     products,
     keyStock,
@@ -144,6 +145,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onExitAdmin }) => {
     reviews,
     liveChats,
     customPages,
+    supplierApis,
     refreshFromServer
   } = useAdmin();
   const { orders, deposits, refreshOrdersAndDeposits, showToast } = useOrder();
@@ -218,17 +220,6 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onExitAdmin }) => {
       }
     });
 
-    keyStock.forEach((k) => {
-      if (k.keyCode.toLowerCase().includes(q) || (k.customerEmail || '').toLowerCase().includes(q)) {
-        results.push({
-          title: k.keyCode,
-          subtitle: `${k.gameId} (${k.duration}) • ${k.status}`,
-          tab: 'keys',
-          badge: 'Key'
-        });
-      }
-    });
-
     supportTickets.forEach((t) => {
       if (t.subject.toLowerCase().includes(q) || t.name.toLowerCase().includes(q)) {
         results.push({
@@ -263,21 +254,20 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onExitAdmin }) => {
 
   const pendingOrdersCount = orders.filter(o => o.orderStatus === 'Pending' || o.orderStatus === 'Payment Verification').length;
   const pendingDepositsCount = deposits.filter(d => d.status === 'VERIFICATION_PENDING' || d.status === 'UNPAID').length;
-  const availableKeysCount = keyStock.filter(k => k.status === 'AVAILABLE').length;
   const openTicketsCount = supportTickets.filter(t => t.status !== 'RESOLVED').length;
   const pendingReviewsCount = reviews.filter(r => r.status === 'PENDING').length;
   const openChatsCount = liveChats.filter(c => c.status === 'OPEN').length;
-  const brandName = `${siteSettings.brandPrefix || '2XE'}${siteSettings.brandHighlight || 'SHOP'}`;
+  const brandName = `${siteSettings.brandPrefix || 'FF YT '}${siteSettings.brandHighlight || 'SHOP'}`;
 
   const navItems = [
     { id: 'overview' as AdminTab, label: 'Dashboard & Analytics', icon: LayoutDashboard },
     { id: 'products' as AdminTab, label: 'Products & Packages', icon: Package },
     { 
-      id: 'keys' as AdminTab, 
-      label: 'Key Stock Inventory', 
-      icon: Key, 
-      badge: availableKeysCount > 0 ? `${availableKeysCount} Avail` : '0 Stock',
-      badgeColor: availableKeysCount > 0 ? 'bg-cyan-500/20 text-cyan-300' : 'bg-red-500/20 text-red-300'
+      id: 'supplier-api' as AdminTab, 
+      label: 'API Auto-Buy & Reseller Bots', 
+      icon: Webhook,
+      badge: 'LIVE',
+      badgeColor: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
     },
     { 
       id: 'orders' as AdminTab, 
@@ -310,7 +300,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onExitAdmin }) => {
       badge: pendingReviewsCount > 0 ? `${pendingReviewsCount} New` : undefined,
       badgeColor: 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
     },
-    { id: 'payments' as AdminTab, label: 'QR Payments & Gateways', icon: CreditCard },
+    { id: 'payments' as AdminTab, label: 'Payment Gateways & TrxID', icon: CreditCard },
     { id: 'theme' as AdminTab, label: 'Brand & Theme Studio', icon: Palette },
     { id: 'builder' as AdminTab, label: 'Storefront & Categories', icon: LayoutGrid },
     { id: 'pages' as AdminTab, label: 'Dynamic Page Builder', icon: FileText },
@@ -323,32 +313,40 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onExitAdmin }) => {
       badgeColor: 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
     },
     { id: 'telegram' as AdminTab, label: 'Telegram Bot Alerts', icon: Send },
+    {
+      id: 'supplier-api' as AdminTab,
+      label: 'API Auto-Buy & Reseller Bots',
+      icon: Webhook,
+      badge: supplierApis.filter(s => s.enabled).length > 0 ? `${supplierApis.filter(s => s.enabled).length} API` : undefined,
+      badgeColor: 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
+    },
     { id: 'links' as AdminTab, label: 'Website Links & Header', icon: Globe },
     { id: 'banners' as AdminTab, label: 'Hero, Ticker & Banners', icon: ImageIcon },
     { id: 'control-center' as AdminTab, label: 'Control Center & AI', icon: Sparkles },
+    { id: 'google-drive' as AdminTab, label: 'Google Drive Backups', icon: HardDrive },
     { id: 'security' as AdminTab, label: 'System, Auth & Backup', icon: ShieldCheck }
   ];
 
   return (
-    <div className="relative min-h-screen bg-[#040711] text-white flex flex-col md:flex-row font-sans">
+    <div className="admin-dark-shell relative min-h-screen bg-[#060914] text-slate-100 flex flex-col md:flex-row font-sans">
       <CyberAmbientBackdrop variant="admin" />
 
       {/* MOBILE TOP HEADER */}
-      <div className="md:hidden flex items-center justify-between px-4 py-3 bg-[#090F20]/85 backdrop-blur-xl border-b border-cyan-500/20 sticky top-0 z-50">
+      <div className="md:hidden flex items-center justify-between px-4 py-3 bg-[#090F20]/95 backdrop-blur-xl border-b border-red-500/25 sticky top-0 z-50">
         <div className="flex items-center space-x-2.5">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center font-black text-white text-xs">
-            2XE
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-red-600 via-rose-500 to-amber-500 flex items-center justify-center font-black text-white text-[10px]">
+            FF YT
           </div>
           <div>
             <span className="font-extrabold text-sm text-white">ADMIN PANEL</span>
-            <span className="block text-[10px] text-cyan-400 font-mono">LX SOHAN</span>
+            <span className="block text-[10px] text-amber-400 font-mono">FF YT SHOP</span>
           </div>
         </div>
 
         <div className="flex items-center space-x-2">
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-2 rounded-xl bg-slate-800/80 text-gray-300 hover:text-white cursor-pointer"
+            className="p-2 rounded-xl bg-slate-800/90 text-gray-200 hover:text-white cursor-pointer"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -358,19 +356,19 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onExitAdmin }) => {
       {/* SIDEBAR NAVIGATION */}
       <aside className={`
         ${mobileMenuOpen ? 'block' : 'hidden'} md:block
-        w-full md:w-64 bg-[#0A1022]/82 backdrop-blur-xl border-r border-cyan-500/15 flex flex-col justify-between shrink-0
-        fixed md:sticky top-0 z-40 h-[calc(100vh-56px)] md:h-screen overflow-y-auto shadow-[8px_0_32px_rgba(0,0,0,0.45)]
+        w-full md:w-64 bg-[#0A0F1F]/95 backdrop-blur-xl border-r border-red-500/20 flex flex-col justify-between shrink-0
+        fixed md:sticky top-0 z-40 h-[calc(100vh-56px)] md:h-screen overflow-y-auto shadow-[8px_0_32px_rgba(0,0,0,0.55)]
       `}>
         <div>
           {/* Desktop Logo Brand */}
-          <div className="hidden md:flex items-center justify-between px-6 py-5 border-b border-gray-800">
+          <div className="hidden md:flex items-center justify-between px-6 py-5 border-b border-slate-800">
             <div className="flex items-center space-x-3">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-500 via-blue-600 to-purple-600 flex items-center justify-center font-black text-white text-sm shadow-lg shadow-cyan-950/50">
-                2XE
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-red-600 via-rose-500 to-amber-500 flex items-center justify-center font-black text-white text-[11px] shadow-lg shadow-red-950/60">
+                FF YT
               </div>
               <div>
                 <span className="font-black text-sm text-white tracking-wider">{brandName}</span>
-                <span className="block text-[10px] text-cyan-400 font-bold uppercase tracking-widest">
+                <span className="block text-[10px] text-amber-400 font-bold uppercase tracking-widest">
                   MASTER CONTROL
                 </span>
               </div>
@@ -475,15 +473,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onExitAdmin }) => {
               <div className="flex flex-wrap items-center gap-2.5 text-amber-300">
                 <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
                 <span className="font-semibold">
-                  Cloud Sync Disconnected — Sign in with Master Admin Google to approve deposits & sync across phones:
+                  Cloud Sync Disconnected — Sign out and unlock Admin with your verified email &amp; password.
                 </span>
-                <button
-                  type="button"
-                  onClick={() => loginAdminWithGoogle()}
-                  className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-black text-[11px] cursor-pointer transition-colors"
-                >
-                  Connect Admin Google
-                </button>
               </div>
             )}
 
@@ -524,7 +515,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onExitAdmin }) => {
             )}
 
             {currentTab === 'keys' && (
-              <AdminKeyStockManager />
+              <AdminSupplierApiManager />
             )}
 
             {currentTab === 'orders' && (
@@ -593,8 +584,16 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onExitAdmin }) => {
               <AdminSupportManager />
             )}
 
+            {currentTab === 'supplier-api' && (
+              <AdminSupplierApiManager />
+            )}
+
             {currentTab === 'control-center' && (
               <AdminControlCenter />
+            )}
+
+            {currentTab === 'google-drive' && (
+              <AdminGoogleDriveManager />
             )}
 
             {currentTab === 'security' && (

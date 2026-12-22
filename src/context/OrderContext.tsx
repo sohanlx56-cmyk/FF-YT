@@ -11,9 +11,9 @@ import {
   LiveChatMessage,
   Game
 } from '../types';
-import { DEFAULT_LIVE_FEED } from '../data/mockData';
+import { DEFAULT_LIVE_FEED } from '../data/storeDefaults';
 import { useAuth } from './AuthContext';
-import { auth, db, isFirebaseConfigured, logAnalyticsCustomEvent, fetchCollectionFresh, fetchDocFresh } from '../config/firebase';
+import { auth, db, firebaseConfig, isFirebaseConfigured, logAnalyticsCustomEvent, fetchCollectionFresh, fetchDocFresh } from '../config/firebase';
 import { doc, setDoc, collection, onSnapshot, query, where, orderBy, limit, runTransaction } from 'firebase/firestore';
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
@@ -207,15 +207,15 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const activeUid = user?.uid || auth?.currentUser?.uid || null;
   const isAdminSession =
-    user?.role === 'admin' ||
-    user?.email === 'sohan647644@gmail.com' ||
-    auth?.currentUser?.email === 'sohan647644@gmail.com' ||
-    (typeof window !== 'undefined' && sessionStorage.getItem('2xe_admin_session') === 'true');
+    Boolean(auth?.currentUser?.emailVerified) &&
+    (user?.role === 'admin' ||
+      user?.email === 'sohan647644@gmail.com' ||
+      auth?.currentUser?.email === 'sohan647644@gmail.com');
 
-  // Scoped storage keys strictly partitioned by authenticated user UID
-  const ordersStorageKey = activeUid ? `2xe_orders_${activeUid}` : null;
-  const depositsStorageKey = activeUid ? `2xe_deposits_${activeUid}` : null;
-  const keysStorageKey = activeUid ? `2xe_keys_${activeUid}` : null;
+  // Scoped storage keys strictly partitioned by authenticated user UID and isolated to FF YT SHOP v2
+  const ordersStorageKey = activeUid ? `ffyt_v2_orders_${activeUid}` : null;
+  const depositsStorageKey = activeUid ? `ffyt_v2_deposits_${activeUid}` : null;
+  const keysStorageKey = activeUid ? `ffyt_v2_keys_${activeUid}` : null;
 
   const lastSyncRef = React.useRef<number>(0);
 
@@ -230,9 +230,10 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     lastSyncRef.current = Date.now();
 
     const isAdminUser =
-      user?.role === 'admin' ||
-      user?.email === 'sohan647644@gmail.com' ||
-      auth?.currentUser?.email === 'sohan647644@gmail.com';
+      Boolean(auth?.currentUser?.emailVerified) &&
+      (user?.role === 'admin' ||
+        user?.email === 'sohan647644@gmail.com' ||
+        auth?.currentUser?.email === 'sohan647644@gmail.com');
 
     try {
       const depositsQuery = isAdminUser
@@ -346,9 +347,10 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (isCancelled) return;
 
       const isAdminUser =
-        user?.role === 'admin' ||
-        user?.email === 'sohan647644@gmail.com' ||
-        auth?.currentUser?.email === 'sohan647644@gmail.com';
+        Boolean(auth?.currentUser?.emailVerified) &&
+        (user?.role === 'admin' ||
+          user?.email === 'sohan647644@gmail.com' ||
+          auth?.currentUser?.email === 'sohan647644@gmail.com');
 
       // Trigger an immediate server-fresh pull alongside real-time listeners
       refreshOrdersAndDeposits().catch(() => {});
@@ -923,7 +925,11 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const prodData = prodSnap?.exists() ? (prodSnap.data() as Game) : undefined;
         const pkgData = prodData?.packages?.find((p) => p.id === input.packageId);
         const resolvedProductType = prodData?.productType || input.productType;
-        const needsKeyDispatch = resolvedProductType === 'game_key' || resolvedProductType === 'voucher';
+        const isSupplierApiPkg =
+          pkgData?.fulfillmentMode === 'supplier_api' && Boolean(pkgData?.supplierApiId?.trim());
+        const needsLocalKeyDispatch =
+          !isSupplierApiPkg && (resolvedProductType === 'game_key' || resolvedProductType === 'voucher');
+        const needsKeyDispatch = needsLocalKeyDispatch;
 
         if (prodData && pkgData) {
           const check = checkPackagePurchaseEligibility(pkgData, qty, resolvedProductType);
@@ -948,7 +954,7 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         for (let attempt = 0; attempt < 3; attempt++) {
           let candidateSlotIds: string[] = [];
 
-          if (needsKeyDispatch) {
+          if (needsLocalKeyDispatch) {
             const slotsSnap = await fetchCollectionFresh(
               query(
                 collection(db, 'keySlots'),
@@ -1067,7 +1073,14 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 orderStatus: 'Completed',
                 approvedAt: now,
                 approvedBy: 'SYSTEM_WALLET_AUTO',
-                notes: needsKeyDispatch
+                fulfillmentMode: isSupplierApiPkg ? 'supplier_api' : 'local_stock',
+                supplierApiId: isSupplierApiPkg ? pkgData?.supplierApiId : undefined,
+                supplierProductCode: isSupplierApiPkg ? pkgData?.supplierProductCode : undefined,
+                supplierDurationCode: isSupplierApiPkg ? pkgData?.supplierDurationCode : undefined,
+                supplierStatus: isSupplierApiPkg ? 'PENDING' : undefined,
+                notes: isSupplierApiPkg
+                  ? 'Instant Wallet Purchase — Requesting fresh license key from Supplier API...'
+                  : needsLocalKeyDispatch
                   ? 'Instant Wallet Purchase — Key automatically assigned from Admin stock.'
                   : 'Instant Wallet Purchase — Completed automatically.',
                 createdAt: now,
@@ -1219,6 +1232,105 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }
         }
 
+        // If this duration package uses Supplier API Auto-Buy, immediately call our server route to buy fresh key(s)
+        let supplierApiErrorMsg: string | undefined;
+        if (isSupplierApiPkg && pkgData?.supplierApiId && deliveredCodes.length === 0) {
+          try {
+            const idToken = await auth?.currentUser?.getIdToken();
+            if (!idToken) {
+              throw new Error('Authentication session expired.');
+            }
+            const supRes = await fetch('/api/supplier/buy-key', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${idToken}`
+              },
+              body: JSON.stringify({
+                orderDocId: committedOrder.id,
+                orderId: committedOrder.orderId,
+                gameId: input.gameId,
+                gameName: input.gameName,
+                packageId: input.packageId,
+                packageName: input.packageName,
+                duration: input.duration || pkgData.duration,
+                quantity: qty,
+                supplierApiId: pkgData.supplierApiId,
+                supplierProductCode: pkgData.supplierProductCode,
+                supplierDurationCode: pkgData.supplierDurationCode
+              })
+            });
+            const supData = await supRes.json();
+            if (supRes.ok && supData?.ok && Array.isArray(supData.keys) && supData.keys.length > 0) {
+              deliveredCodes = supData.keys;
+              const joinedCodes = deliveredCodes.join('\n');
+              const userKeyDocs: DigitalCodeItem[] = deliveredCodes.map((code, idx) =>
+                stripUndefined({
+                  id: `key-${orderDocId}-${idx}`,
+                  userId: activeUid,
+                  gameId: input.gameId,
+                  packageId: input.packageId,
+                  orderRef: committedOrder!.orderId,
+                  gameName: input.gameName,
+                  packageName: input.packageName,
+                  duration: input.duration || pkgData.duration,
+                  price: qty > 1 ? Math.round(input.totalPrice / qty) : input.totalPrice,
+                  date: new Date().toLocaleString('en-GB'),
+                  code,
+                  status: 'COMPLETED',
+                  hwidStatus: 'UNBOUND',
+                  hwidLocked: false,
+                  expiresAt: computedExpiry,
+                  downloadUrl,
+                  setupGuide,
+                  telegramGroupUrl: 'https://t.me/official_2xe'
+                })
+              );
+
+              committedOrder = {
+                ...committedOrder,
+                digitalCode: joinedCodes,
+                digitalCodes: deliveredCodes,
+                supplierStatus: 'SUCCESS',
+                notes: 'Instant Wallet Purchase — Key auto-delivered via Supplier API.'
+              };
+
+              if (!supData.usedServerWrite) {
+                await Promise.all([
+                  setDoc(
+                    doc(db, 'orders', committedOrder.id),
+                    { digitalCode: joinedCodes, digitalCodes: deliveredCodes, updatedAt: new Date().toISOString() },
+                    { merge: true }
+                  ).catch(() => {}),
+                  setDoc(
+                    doc(db, 'users', activeUid, 'orders', committedOrder.id),
+                    { digitalCode: joinedCodes, digitalCodes: deliveredCodes, updatedAt: new Date().toISOString() },
+                    { merge: true }
+                  ).catch(() => {}),
+                  ...userKeyDocs.map((uk) =>
+                    setDoc(doc(db!, 'users', activeUid, 'keys', uk.id), uk, { merge: true }).catch(() => {})
+                  )
+                ]);
+              }
+              setDigitalKeys((prev) => [...userKeyDocs, ...prev.filter((k) => !userKeyDocs.some((u) => u.code === k.code))]);
+            } else {
+              supplierApiErrorMsg = supData?.error || 'Supplier API could not generate a key right now.';
+              committedOrder = {
+                ...committedOrder,
+                supplierStatus: 'FAILED',
+                supplierError: supplierApiErrorMsg
+              };
+            }
+          } catch (apiErr: any) {
+            supplierApiErrorMsg = apiErr?.message || 'Supplier API connection error.';
+            committedOrder = {
+              ...committedOrder,
+              supplierStatus: 'FAILED',
+              supplierError: supplierApiErrorMsg
+            };
+          }
+        }
+
         // Sync fresh wallet balance immediately + live feed
         refreshUserProfile().catch(() => {});
         const feedId = `feed-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
@@ -1251,13 +1363,23 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           // ignore
         }
 
-        showToast(
-          'success',
-          'Wallet Payment Confirmed!',
-          deliveredCodes.length > 0
-            ? `Order ${committedOrder.orderId} completed & ${deliveredCodes.length} key(s) delivered instantly!`
-            : `Order ${committedOrder.orderId} completed via Wallet!`
-        );
+        if (isSupplierApiPkg && deliveredCodes.length === 0) {
+          showToast(
+            'info',
+            'Payment Received — Key Queued',
+            supplierApiErrorMsg
+              ? `Order ${committedOrder.orderId} is paid. Auto-API is queued for Admin delivery: ${supplierApiErrorMsg}`
+              : `Order ${committedOrder.orderId} is paid and queued for fast key delivery.`
+          );
+        } else {
+          showToast(
+            'success',
+            'Wallet Payment Confirmed!',
+            deliveredCodes.length > 0
+              ? `Order ${committedOrder.orderId} completed & ${deliveredCodes.length} key(s) delivered instantly!`
+              : `Order ${committedOrder.orderId} completed via Wallet!`
+          );
+        }
         return { success: true, order: committedOrder };
       } catch (err: any) {
         console.error('[Wallet Checkout Transaction Error]:', err);
@@ -1271,8 +1393,8 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     // -------------------------------------------------------------------------
-    // BRANCH B: MANUAL QR / BKASH / NAGAD / UPI PAYMENT (PENDING ADMIN APPROVAL)
-    // Strictly requires Transaction ID & Screenshot. Never self-confirms!
+    // BRANCH B: MANUAL BKASH / NAGAD / UPI TRXID PAYMENT (PENDING ADMIN APPROVAL)
+    // Strictly requires Transaction ID (TrxID / UTR). Never self-confirms!
     // -------------------------------------------------------------------------
     if (!cleanTrxId || cleanTrxId.length < 4) {
       const msg = 'Please enter a valid Transaction ID (TrxID / UTR) from your payment receipt.';
@@ -1332,7 +1454,7 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       paymentStatus: 'VERIFICATION_PENDING',
       deliveryStatus: 'PENDING',
       orderStatus: 'Payment Verification',
-      notes: 'Manual QR payment proof submitted. Waiting for Admin approval.',
+      notes: 'Transaction ID submitted. Waiting for Admin verification.',
       createdAt: now,
       updatedAt: now
     });
@@ -1347,7 +1469,7 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!mainWrite.ok) {
         const errMsg =
           mainWrite.code === 'permission-denied' || userSubWrite.code === 'permission-denied'
-            ? 'Firestore permission denied for orders. Please make sure the updated firestore.rules are published in Firebase Console for project xeshop-622db.'
+            ? `Firestore permission denied for orders. Please make sure the updated firestore.rules are published in Firebase Console for project ${firebaseConfig.projectId}.`
             : mainWrite.error || userSubWrite.error || 'Could not save your order to Firestore. Please try again.';
         return { success: false, error: errMsg };
       }
@@ -1401,8 +1523,21 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return { success: false, error: msg };
     }
 
+    const cleanTrxId = (trxId || '').trim().toUpperCase();
+    if (!cleanTrxId || cleanTrxId.length < 4) {
+      const msg = 'Please enter a valid Transaction ID (TrxID / UTR) from your payment receipt.';
+      showToast('warning', 'Transaction ID Required', msg);
+      return { success: false, error: msg };
+    }
+
+    if (isDuplicateTransactionReference(cleanTrxId, orders, deposits)) {
+      const msg = `Transaction ID "${cleanTrxId}" has already been submitted. Duplicate TrxID is not allowed.`;
+      showToast('error', 'Duplicate Transaction ID', msg);
+      return { success: false, error: msg };
+    }
+
     if (depositScreenshot && depositScreenshot.length > 780_000) {
-      const msg = 'Screenshot image is too large for Firestore. Please upload a smaller image.';
+      const msg = 'Attached image is too large for Firestore.';
       return { success: false, error: msg };
     }
 
@@ -1417,7 +1552,7 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       paymentMethod: method,
       method,
       senderPhone: senderPhone || '',
-      transactionReference: trxId || '',
+      transactionReference: cleanTrxId,
       depositScreenshot,
       screenshotUrl: depositScreenshot,
       status: 'VERIFICATION_PENDING',
@@ -1436,7 +1571,7 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       if (!mainWrite.ok) {
         const errMsg = mainWrite.code === 'permission-denied' || userSubWrite.code === 'permission-denied'
-          ? 'Firestore permission denied for deposits. Please publish the latest firestore.rules in Firebase Console for project xeshop-622db.'
+          ? `Firestore permission denied for deposits. Please publish the latest firestore.rules in Firebase Console for project ${firebaseConfig.projectId}.`
           : (mainWrite.error || userSubWrite.error || 'Could not save deposit request to Firestore. Please try again.');
         return { success: false, error: errMsg };
       }
@@ -1452,8 +1587,8 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     showToast(
       'success',
-      'Payment Proof Uploaded!',
-      `Deposit request for ৳${amount} submitted via ${method.toUpperCase()}. Admin verification pending.`
+      'Deposit TrxID Submitted!',
+      `Deposit of ৳${amount} (TrxID: ${cleanTrxId}) via ${method.toUpperCase()} is waiting for Admin verification.`
     );
     return { success: true, deposit: newDeposit };
   };

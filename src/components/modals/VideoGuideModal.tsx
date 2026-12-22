@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Play, CheckCircle2, ShoppingCart, ShieldCheck, Zap, ArrowRight, ExternalLink } from 'lucide-react';
+import { X, Play, CheckCircle2, ShoppingCart, Zap, ExternalLink } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
 
 interface VideoGuideModalProps {
@@ -13,28 +13,29 @@ export const VideoGuideModal: React.FC<VideoGuideModalProps> = ({ isOpen, onClos
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-[#101426] border border-cyan-500/40 rounded-3xl p-5 sm:p-7 w-full max-w-2xl max-h-[92vh] overflow-y-auto shadow-2xl relative">
-        
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-7 w-full max-w-2xl max-h-[92vh] overflow-y-auto shadow-2xl relative">
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-gray-800">
+        <div className="flex items-center justify-between pb-4 border-b border-slate-200">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center text-white shadow-lg shadow-cyan-900/40">
+            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm">
               <Play className="w-5 h-5 fill-white" />
             </div>
             <div>
-              <h3 className="text-base sm:text-lg font-black text-white">
+              <h3 className="text-base sm:text-lg font-black text-slate-900">
                 কিভাবে অর্ডার ও টপ-আপ করবেন?
               </h3>
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-slate-500">
                 সহজ ৩টি ধাপে ইনস্ট্যান্ট ডেলিভারি গাইড
               </p>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+            aria-label="Close video guide"
+            className="p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -42,7 +43,7 @@ export const VideoGuideModal: React.FC<VideoGuideModalProps> = ({ isOpen, onClos
 
         {/* Video Player or Guide Frame */}
         <div className="mt-5 space-y-5">
-          <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black/90 border border-cyan-500/30 shadow-xl group">
+          <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-slate-900 border border-slate-200 shadow-lg group">
             {siteSettings.youtubeUrl && siteSettings.youtubeUrl.includes('embed') ? (
               <iframe
                 src={siteSettings.youtubeUrl}
@@ -52,7 +53,7 @@ export const VideoGuideModal: React.FC<VideoGuideModalProps> = ({ isOpen, onClos
                 allowFullScreen
               />
             ) : (
-              <div className="relative w-full h-full flex flex-col items-center justify-center text-center p-6 bg-gradient-to-br from-[#0c1022] via-[#101530] to-[#080a12]">
+              <div className="relative w-full h-full flex flex-col items-center justify-center text-center p-6 bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900">
                 <img
                   src="/assets/aistudio/Screenshot_20261106-144741_Chrome_0d3fc2fa.jpg"
                   alt="Order Guide Banner"
@@ -63,14 +64,14 @@ export const VideoGuideModal: React.FC<VideoGuideModalProps> = ({ isOpen, onClos
                     href={siteSettings.youtubeUrl || 'https://youtube.com/@dripclient99-s2s'}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-16 h-16 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center mx-auto shadow-xl shadow-rose-950/60 hover:scale-110 transition-transform cursor-pointer"
+                    className="w-16 h-16 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center mx-auto shadow-xl hover:scale-110 transition-transform cursor-pointer"
                   >
                     <Play className="w-7 h-7 fill-white ml-1" />
                   </a>
                   <h4 className="text-white font-black text-lg">
                     অর্ডার করার সম্পূর্ণ ভিডিও টিউটোরিয়াল
                   </h4>
-                  <p className="text-xs text-slate-300 max-w-md mx-auto">
+                  <p className="text-xs text-slate-200 max-w-md mx-auto">
                     আমাদের অফিশিয়াল ইউটিউব চ্যানেলে ভিডিও দেখে ৫ সেকেন্ডে অর্ডার সম্পন্ন করুন
                   </p>
                   <a
@@ -87,43 +88,43 @@ export const VideoGuideModal: React.FC<VideoGuideModalProps> = ({ isOpen, onClos
             )}
           </div>
 
-          {/* 3 Step Instruction cards matching reference */}
+          {/* 3 Step Instruction cards */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="p-3.5 rounded-2xl bg-[#090c16] border border-cyan-500/20 space-y-1.5">
-              <span className="inline-block px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-bold text-[10px]">
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+              <span className="inline-block px-2 py-0.5 rounded bg-blue-100 text-blue-700 font-bold text-[10px]">
                 ধাপ ১
               </span>
-              <h5 className="font-bold text-white flex items-center gap-1.5">
-                <ShoppingCart className="w-3.5 h-3.5 text-cyan-400" />
+              <h5 className="font-bold text-slate-900 flex items-center gap-1.5">
+                <ShoppingCart className="w-3.5 h-3.5 text-blue-600" />
                 প্যাকেজ নির্বাচন
               </h5>
-              <p className="text-[11px] text-gray-400 leading-relaxed">
+              <p className="text-[11px] text-slate-600 leading-relaxed">
                 পছন্দের প্যানেল বা টপ-আপের সময়সীমা (১ ঘন্টা থেকে ৩০ দিন) সিলেক্ট করুন।
               </p>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-[#090c16] border border-cyan-500/20 space-y-1.5">
-              <span className="inline-block px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 font-bold text-[10px]">
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+              <span className="inline-block px-2 py-0.5 rounded bg-violet-100 text-violet-700 font-bold text-[10px]">
                 ধাপ ২
               </span>
-              <h5 className="font-bold text-white flex items-center gap-1.5">
-                <Zap className="w-3.5 h-3.5 text-purple-400" />
+              <h5 className="font-bold text-slate-900 flex items-center gap-1.5">
+                <Zap className="w-3.5 h-3.5 text-violet-600" />
                 পেমেন্ট সম্পন্ন
               </h5>
-              <p className="text-[11px] text-gray-400 leading-relaxed">
-                ওয়ালেট অথবা বিকাশ/নগদ কিউআর স্ক্যান করে পেমেন্টের স্ক্রিনশট আপলোড করুন।
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                ওয়ালেট অথবা bKash/Nagad/UPI পেমেন্ট করে Transaction ID (TrxID) সাবমিট করুন।
               </p>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-[#090c16] border border-cyan-500/20 space-y-1.5">
-              <span className="inline-block px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px]">
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+              <span className="inline-block px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold text-[10px]">
                 ধাপ ৩
               </span>
-              <h5 className="font-bold text-white flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+              <h5 className="font-bold text-slate-900 flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                 কি ও টেলিগ্রাম গ্রুপ
               </h5>
-              <p className="text-[11px] text-gray-400 leading-relaxed">
+              <p className="text-[11px] text-slate-600 leading-relaxed">
                 মাই কোডস পেজে সাথে সাথে সিক্রেট লাইসেন্স কি এবং পেইড গ্রুপ লিংক পেয়ে যাবেন।
               </p>
             </div>
@@ -131,14 +132,14 @@ export const VideoGuideModal: React.FC<VideoGuideModalProps> = ({ isOpen, onClos
 
           <div className="flex justify-end pt-2">
             <button
+              type="button"
               onClick={onClose}
-              className="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs shadow-lg shadow-cyan-950/40 transition-colors"
+              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-colors cursor-pointer"
             >
               বুঝেছি, কেনাকাটা শুরু করুন
             </button>
           </div>
         </div>
-
       </div>
     </div>
   );

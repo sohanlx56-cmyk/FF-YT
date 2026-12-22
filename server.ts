@@ -4,7 +4,11 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { DEFAULT_INR_TO_BDT_RATE } from './src/utils/payhub';
-import { hasServiceAccountConfigured, verifyFirebaseIdToken } from './src/server/firebaseRestAdmin';
+import {
+  getActiveFirebaseServerInfo,
+  hasServiceAccountConfigured,
+  verifyFirebaseIdToken
+} from './src/server/firebaseRestAdmin';
 import {
   generateAdminAssistantReply,
   generateCustomerSupportReply,
@@ -15,6 +19,25 @@ import {
   createPayhubOrder,
   isPayhubConfigured
 } from './src/server/payhubService';
+import {
+  buyKeyFromSupplier,
+  listConfiguredSupplierEnvVars,
+  testSupplierConnection,
+} from './src/server/supplierService';
+import {
+  getTelegramOtpConfig,
+  sendAdminTelegramOtp,
+  sendDirectAdminTelegramOtp,
+  verifyAdminTelegramOtp,
+  verifyDirectAdminTelegramOtp,
+} from './src/server/adminOtpService';
+import {
+  createBongoPayPayment,
+  getBongoPayConfig,
+  isBongoPayConfigured,
+  verifyBongoPayPayment,
+  verifyBongoPayWebhookSignature,
+} from './src/server/bongopayService';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -59,13 +82,26 @@ async function startServer() {
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true }));
 
+  // Cache static images aggressively so logos & assets render instantly on repeat views
+  app.use('/assets', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
+    next();
+  });
+
   app.get('/api/health', (_req, res) => {
+    const firebaseInfo = getActiveFirebaseServerInfo();
     res.json({
       ok: true,
-      service: '2xeshop-server',
+      service: 'ff-yt-shop-server',
       geminiConfigured: isGeminiKeyConfigured(),
       payhubConfigured: isPayhubConfigured(),
+      bongopayConfigured: isBongoPayConfigured(),
       firebaseAdminConfigured: hasServiceAccountConfigured(),
+      firebaseProjectId: firebaseInfo.projectId,
+      usingCustomFirebaseEnv: firebaseInfo.usingCustomFirebaseEnv,
+      firebaseEnvPartialMismatch: firebaseInfo.firebaseEnvPartialMismatch,
+      telegramOtpConfigured: getTelegramOtpConfig().configured,
+      adminOriginLocked: getTelegramOtpConfig().originLocked,
       timestamp: new Date().toISOString(),
     });
   });
@@ -76,6 +112,262 @@ async function startServer() {
       firebaseAdminConfigured: hasServiceAccountConfigured(),
       defaultInrToBdtRate: DEFAULT_INR_TO_BDT_RATE,
     });
+  });
+
+  app.get('/api/payments/admin-status', async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization || '';
+      if (!authHeader.startsWith('Bearer ') || authHeader.length < 20) {
+        return res.status(401).json({ ok: false, message: 'Admin authentication required.' });
+      }
+      const verified = await verifyFirebaseIdToken(authHeader.slice(7).trim());
+      if (!verified.isAdmin) {
+        return res.status(403).json({ ok: false, message: 'Admin privileges required.' });
+      }
+
+      const configuredPaymentEnvVars = Object.keys(process.env)
+        .filter((k) => /^(PAYHUB_|PAYMENT_)/.test(k) && Boolean((process.env[k] || '').trim()))
+        .sort();
+
+      return res.json({
+        ok: true,
+        enabled: isPayhubConfigured(),
+        payhubRedirectConfigured: Boolean((process.env.PAYHUB_REDIRECT_URL || '').trim()),
+        firebaseAdminConfigured: hasServiceAccountConfigured(),
+        defaultInrToBdtRate: DEFAULT_INR_TO_BDT_RATE,
+        configuredPaymentEnvVars,
+        callbackBaseUrl: resolveRequestOrigin(req),
+      });
+    } catch (err: any) {
+      return res.status(401).json({ ok: false, message: err?.message || 'Invalid session token.' });
+    }
+  });
+
+  // =========================================================================
+  // Admin Login Mandatory 1-Min Telegram Bot 2FA OTP Routes
+  // Any signed-in Gmail can initiate; ONLY entering the owner's fresh
+  // 60-second Telegram OTP unlocks Admin. Origin lock blocks old/cloned links.
+  // =========================================================================
+  app.get('/api/admin-otp/status', async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization || '';
+      if (!authHeader.startsWith('Bearer ') || authHeader.length < 20) {
+        return res.status(401).json({ ok: false, message: 'Sign-in required first.' });
+      }
+      const verified = await verifyFirebaseIdToken(authHeader.slice('Bearer '.length).trim());
+      const cfg = getTelegramOtpConfig();
+      const requestOrigin = resolveRequestOrigin(req);
+      return res.json({
+        ok: true,
+        configured: cfg.configured,
+        originLocked: cfg.originLocked,
+        currentOrigin: requestOrigin,
+        isFirestoreOwner: verified.isAdmin,
+        maskedChatId: cfg.maskedChatId || undefined,
+      });
+    } catch (err: any) {
+      return res.status(401).json({ ok: false, message: err?.message || 'Invalid session token.' });
+    }
+  });
+
+  app.post('/api/admin-otp/send', async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization || '';
+      if (!authHeader.startsWith('Bearer ') || authHeader.length < 20) {
+        return res.status(401).json({ ok: false, configured: false, message: 'Please sign in with Google or Email first.' });
+      }
+      const verified = await verifyFirebaseIdToken(authHeader.slice('Bearer '.length).trim());
+      const result = await sendAdminTelegramOtp({
+        uid: verified.uid,
+        email: verified.email || 'user',
+        requestOrigin: resolveRequestOrigin(req),
+      });
+      return res.status(result.httpStatus).json({
+        ok: result.ok,
+        configured: result.configured,
+        challengeId: result.challengeId,
+        expiresInMs: result.expiresInMs,
+        resendCooldownMs: result.resendCooldownMs,
+        maskedChatId: result.maskedChatId,
+        isFirestoreOwner: verified.isAdmin,
+        errorCode: result.errorCode,
+        message: result.message,
+      });
+    } catch (err: any) {
+      return res.status(401).json({
+        ok: false,
+        configured: false,
+        message: err?.message || 'Unable to verify sign-in session for OTP.',
+      });
+    }
+  });
+
+  app.post('/api/admin-otp/verify', async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization || '';
+      if (!authHeader.startsWith('Bearer ') || authHeader.length < 20) {
+        return res.status(401).json({ ok: false, verified: false, message: 'Please sign in with Google or Email first.' });
+      }
+      const verified = await verifyFirebaseIdToken(authHeader.slice('Bearer '.length).trim());
+      const body = req.body || {};
+      const result = verifyAdminTelegramOtp({
+        uid: verified.uid,
+        email: verified.email || 'user',
+        challengeId: typeof body.challengeId === 'string' ? body.challengeId : '',
+        otp: typeof body.otp === 'string' ? body.otp : '',
+        requestOrigin: resolveRequestOrigin(req),
+      });
+      return res.status(result.httpStatus).json({
+        ok: result.ok,
+        verified: result.verified,
+        otpSessionToken: result.otpSessionToken,
+        isFirestoreOwner: verified.isAdmin,
+        attemptsLeft: result.attemptsLeft,
+        errorCode: result.errorCode,
+        message: result.message,
+      });
+    } catch (err: any) {
+      return res.status(401).json({
+        ok: false,
+        verified: false,
+        message: err?.message || 'Unable to verify Telegram OTP.',
+      });
+    }
+  });
+
+  // Direct 1-Min Telegram Bot OTP login (lets the owner unlock Admin immediately
+  // even on preview links not yet added to Firebase Authorized Domains).
+  // Strictly gated by the fresh 60-second code delivered only to TELEGRAM_CHAT_ID.
+  app.post('/api/admin-otp/direct-send', async (req, res) => {
+    try {
+      const clientIp = (req.headers['x-forwarded-for']?.toString().split(',')[0] || req.ip || 'local').trim();
+      const result = await sendDirectAdminTelegramOtp({
+        clientIp,
+        requestOrigin: resolveRequestOrigin(req),
+      });
+      return res.status(result.httpStatus).json({
+        ok: result.ok,
+        configured: result.configured,
+        challengeId: result.challengeId,
+        expiresInMs: result.expiresInMs,
+        resendCooldownMs: result.resendCooldownMs,
+        maskedChatId: result.maskedChatId,
+        errorCode: result.errorCode,
+        message: result.message,
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        ok: false,
+        configured: false,
+        message: err?.message || 'Unable to send Telegram OTP right now.',
+      });
+    }
+  });
+
+  app.post('/api/admin-otp/direct-verify', (req, res) => {
+    try {
+      const clientIp = (req.headers['x-forwarded-for']?.toString().split(',')[0] || req.ip || 'local').trim();
+      const body = req.body || {};
+      const result = verifyDirectAdminTelegramOtp({
+        clientIp,
+        challengeId: typeof body.challengeId === 'string' ? body.challengeId : '',
+        otp: typeof body.otp === 'string' ? body.otp : '',
+        requestOrigin: resolveRequestOrigin(req),
+      });
+      return res.status(result.httpStatus).json({
+        ok: result.ok,
+        verified: result.verified,
+        otpSessionToken: result.otpSessionToken,
+        email: 'sohan647644@gmail.com',
+        attemptsLeft: result.attemptsLeft,
+        errorCode: result.errorCode,
+        message: result.message,
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        ok: false,
+        verified: false,
+        message: err?.message || 'Unable to verify Telegram OTP.',
+      });
+    }
+  });
+
+  // =========================================================================
+  // FF YT / BongoPay Auto-Checkout Payment Gateway Routes (Server-Side Only)
+  // =========================================================================
+  app.get('/api/bongopay/config', (_req, res) => {
+    const cfg = getBongoPayConfig();
+    res.json({
+      enabled: cfg.configured,
+      baseUrl: cfg.baseUrl,
+    });
+  });
+
+  app.post('/api/bongopay/create-payment', async (req, res) => {
+    try {
+      const body = req.body || {};
+      const amount = Number(body.amount);
+      const orderId =
+        typeof body.order_id === 'string' && body.order_id.trim()
+          ? body.order_id.trim().slice(0, 64)
+          : `ORD-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+
+      const result = await createBongoPayPayment({
+        amount,
+        currency: body.currency === 'INR' ? 'INR' : 'BDT',
+        orderId,
+        customerName: typeof body.customerName === 'string' ? body.customerName : 'Customer',
+        description: typeof body.description === 'string' ? body.description : 'FF YT SHOP Panel Order',
+        baseOrigin: resolveRequestOrigin(req),
+        methodHint: typeof body.paymentMethod === 'string' ? body.paymentMethod : undefined,
+      });
+
+      return res.status(result.httpStatus).json({
+        ok: result.ok,
+        checkout_url: result.checkoutUrl,
+        invoice_id: result.invoiceId,
+        order_id: result.orderId,
+        errorCode: result.errorCode,
+        message: result.error,
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        ok: false,
+        message: err?.message || 'Unable to initiate BongoPay checkout.',
+      });
+    }
+  });
+
+  app.post('/api/bongopay/verify-payment', async (req, res) => {
+    try {
+      const body = req.body || {};
+      const result = await verifyBongoPayPayment({
+        invoiceId: typeof body.invoice_id === 'string' ? body.invoice_id : undefined,
+        orderId: typeof body.order_id === 'string' ? body.order_id : undefined,
+      });
+      return res.status(result.httpStatus).json(result);
+    } catch (err: any) {
+      return res.status(500).json({
+        ok: false,
+        verified: false,
+        error: err?.message || 'Unable to verify BongoPay payment.',
+      });
+    }
+  });
+
+  app.post('/api/bongopay-webhook', (req, res) => {
+    try {
+      const rawBody = JSON.stringify(req.body || {});
+      const timestamp = req.get('x-bongopay-timestamp') || '';
+      const signature = req.get('x-bongopay-signature') || '';
+      const cfg = getBongoPayConfig();
+      if (cfg.webhookSecret && !verifyBongoPayWebhookSignature(rawBody, timestamp, signature)) {
+        return res.status(401).json({ received: false, error: 'Invalid webhook signature.' });
+      }
+      return res.json({ received: true });
+    } catch {
+      return res.status(400).json({ received: false });
+    }
   });
 
   app.post('/api/payhub/create-order', async (req, res) => {
@@ -305,6 +597,122 @@ async function startServer() {
       return res.status(400).json({ error: 'Please enter a valid Transaction ID (at least 4 characters).' });
     }
     return res.json({ ok: true, normalizedTrxId: trxId.toUpperCase() });
+  });
+
+  // =========================================================================
+  // Supplier / Reseller Panel API Auto-Fulfillment Routes (Server-Side Only)
+  // =========================================================================
+  app.get('/api/supplier/env-status', async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization || '';
+      if (!authHeader.startsWith('Bearer ') || authHeader.length < 20) {
+        return res.status(401).json({ ok: false, error: 'Authentication required.' });
+      }
+      const verified = await verifyFirebaseIdToken(authHeader.slice(7));
+      if (!verified.isAdmin) {
+        return res.status(403).json({ ok: false, error: 'Admin privileges required.' });
+      }
+      return res.json({
+        ok: true,
+        configuredEnvVars: listConfiguredSupplierEnvVars(),
+        hasFirebaseServiceAccount: hasServiceAccountConfigured(),
+      });
+    } catch (err: any) {
+      return res.status(401).json({ ok: false, error: err?.message || 'Unauthorized request.' });
+    }
+  });
+
+  app.post('/api/supplier/test', async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization || '';
+      if (!authHeader.startsWith('Bearer ') || authHeader.length < 20) {
+        return res.status(401).json({ ok: false, error: 'Admin authentication required.' });
+      }
+      const verified = await verifyFirebaseIdToken(authHeader.slice(7));
+      if (!verified.isAdmin) {
+        return res.status(403).json({ ok: false, error: 'Admin privileges required.' });
+      }
+
+      const body = req.body || {};
+      const provider = body.provider && typeof body.provider === 'object' ? body.provider : {};
+      const overrideApiKey = typeof body.apiKey === 'string' ? body.apiKey : undefined;
+      const checkBalance = Boolean(body.checkBalance);
+
+      const result = await testSupplierConnection({
+        provider,
+        overrideApiKey,
+        checkBalance,
+      });
+
+      return res.status(result.ok ? 200 : 400).json(result);
+    } catch (err: any) {
+      console.error('[Supplier Test Route Error]:', err);
+      return res.status(500).json({
+        ok: false,
+        latencyMs: 0,
+        keys: [],
+        error: err?.message || 'Unable to test supplier API connection.',
+      });
+    }
+  });
+
+  app.post('/api/supplier/buy-key', async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization || '';
+      if (!authHeader.startsWith('Bearer ') || authHeader.length < 20) {
+        return res.status(401).json({ ok: false, error: 'Authentication required.' });
+      }
+      const verified = await verifyFirebaseIdToken(authHeader.slice(7));
+      const body = req.body || {};
+
+      const orderDocId = typeof body.orderDocId === 'string' ? body.orderDocId.trim() : '';
+      const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : orderDocId;
+      const gameId = typeof body.gameId === 'string' ? body.gameId.trim() : '';
+      const packageId = typeof body.packageId === 'string' ? body.packageId.trim() : '';
+      const supplierApiId = typeof body.supplierApiId === 'string' ? body.supplierApiId.trim() : '';
+      const quantity = Number(body.quantity) || 1;
+
+      if (!orderDocId || !gameId || !packageId || !supplierApiId) {
+        return res.status(400).json({
+          ok: false,
+          latencyMs: 0,
+          keys: [],
+          error: 'Missing required order or supplier API mapping fields.',
+        });
+      }
+
+      const result = await buyKeyFromSupplier({
+        orderDocId,
+        orderId,
+        userId: verified.uid,
+        customerEmail: verified.email,
+        gameId,
+        gameName: typeof body.gameName === 'string' ? body.gameName : undefined,
+        packageId,
+        packageName: typeof body.packageName === 'string' ? body.packageName : undefined,
+        duration: typeof body.duration === 'string' ? body.duration : undefined,
+        quantity,
+        supplierApiId,
+        supplierProductCode: typeof body.supplierProductCode === 'string' ? body.supplierProductCode : undefined,
+        supplierDurationCode: typeof body.supplierDurationCode === 'string' ? body.supplierDurationCode : undefined,
+        isAdminCaller: verified.isAdmin,
+        // Never allow non-admin callers to inject arbitrary endpoints/API keys
+        adminProviderOverride:
+          verified.isAdmin && body.providerOverride && typeof body.providerOverride === 'object'
+            ? body.providerOverride
+            : undefined,
+      });
+
+      return res.status(result.ok ? 200 : 400).json(result);
+    } catch (err: any) {
+      console.error('[Supplier Buy-Key Route Error]:', err);
+      return res.status(500).json({
+        ok: false,
+        latencyMs: 0,
+        keys: [],
+        error: err?.message || 'Unable to purchase key from supplier API.',
+      });
+    }
   });
 
   if (!IS_PROD) {

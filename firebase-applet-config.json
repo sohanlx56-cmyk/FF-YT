@@ -1,9 +1,11 @@
 {
-  "apiKey": "AIzaSyDX4cxKIkpBltL9Ysy1XEW_OzfJg62oFi8",
-  "authDomain": "xeshop-622db.firebaseapp.com",
-  "projectId": "xeshop-622db",
-  "storageBucket": "xeshop-622db.firebasestorage.app",
-  "messagingSenderId": "959446254900",
-  "appId": "1:959446254900:web:26ad1fa3372438acf4d161",
-  "measurementId": "G-MSES42JD24"
+  "projectId": "gen-lang-client-0618973245",
+  "appId": "1:266605798605:web:63562a05bc12bb5acd7584",
+  "apiKey": "AIzaSyAnOUnGdaNk7RV-_s1vJwv7UmwGVgcfT8k",
+  "authDomain": "gen-lang-client-0618973245.firebaseapp.com",
+  "storageBucket": "gen-lang-client-0618973245.firebasestorage.app",
+  "messagingSenderId": "266605798605",
+  "measurementId": "",
+  "oAuthClientId": "266605798605-1n5qscj9c8aa6u9ibpcnsjkvd0kbvf1l.apps.googleusercontent.com",
+  "recaptchaSiteKey": ""
 }

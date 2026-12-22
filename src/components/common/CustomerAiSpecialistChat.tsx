@@ -78,7 +78,6 @@ export const CustomerAiSpecialistChat: React.FC<CustomerAiSpecialistChatProps> =
     },
   ]);
 
-  // Keep initial welcome fresh when language/user changes before chatting
   useEffect(() => {
     setMessages((prev) => {
       if (prev.length === 1 && prev[0].id === 'welcome') {
@@ -188,7 +187,6 @@ export const CustomerAiSpecialistChat: React.FC<CustomerAiSpecialistChatProps> =
     }
   };
 
-  // Handle external contextual prompts (e.g. from GameDetailPage, MyKeysPage, AddFundsPage)
   useEffect(() => {
     if (!externalPromptRequest || externalPromptRequest.nonce === lastHandledNonceRef.current) {
       return;
@@ -282,8 +280,8 @@ export const CustomerAiSpecialistChat: React.FC<CustomerAiSpecialistChatProps> =
                 disabled={isLoading}
                 className={`btn-tactile inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
                   active
-                    ? 'bg-[#0C2138] border-[#00F0FF]/60 text-[#00F0FF]'
-                    : 'bg-[#080E1E] border-[#1B2847] text-slate-300 hover:border-cyan-500/40 hover:text-white'
+                    ? 'bg-blue-50 border-blue-300 text-blue-700'
+                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`}
               >
                 <Icon className="w-3 h-3 shrink-0" />
@@ -300,8 +298,8 @@ export const CustomerAiSpecialistChat: React.FC<CustomerAiSpecialistChatProps> =
             title="Toggle Web & Tutorial Research Grounding"
             className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border cursor-pointer transition-colors ${
               useWebResearch
-                ? 'bg-purple-500/20 border-purple-400/60 text-purple-200'
-                : 'bg-[#080E1E] border-[#1B2847] text-slate-400 hover:text-slate-200'
+                ? 'bg-violet-50 border-violet-300 text-violet-700'
+                : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
             }`}
           >
             <Globe className="w-3 h-3" />
@@ -313,7 +311,7 @@ export const CustomerAiSpecialistChat: React.FC<CustomerAiSpecialistChatProps> =
             onClick={handleReset}
             title="Clear AI chat"
             aria-label="Clear AI conversation"
-            className="p-1.5 rounded-lg bg-[#080E1E] border border-[#1B2847] text-slate-400 hover:text-white cursor-pointer"
+            className="p-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
           >
             <RotateCcw className="w-3 h-3" />
           </button>
@@ -324,7 +322,7 @@ export const CustomerAiSpecialistChat: React.FC<CustomerAiSpecialistChatProps> =
       <div
         className={`${
           compact ? 'h-56' : 'h-72 sm:h-80'
-        } overflow-y-auto space-y-2.5 p-3 rounded-xl bg-[#070B16] border border-[#18233F]`}
+        } overflow-y-auto space-y-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200`}
       >
         {messages.map((msg) => {
           const isUser = msg.role === 'user';
@@ -334,17 +332,17 @@ export const CustomerAiSpecialistChat: React.FC<CustomerAiSpecialistChatProps> =
               className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
             >
               <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 mb-0.5 flex items-center gap-1">
-                {!isUser && <Sparkles className="w-2.5 h-2.5 text-[#00F0FF]" />}
+                {!isUser && <Sparkles className="w-2.5 h-2.5 text-blue-600" />}
                 <span>{isUser ? (user?.name || 'You') : '2XESHOP AI Specialist'}</span>
               </span>
 
               <div
                 className={`max-w-[92%] px-3 py-2 rounded-2xl ${
                   isUser
-                    ? 'bg-[#00D8F5] text-[#04101E] text-xs font-semibold'
+                    ? 'bg-blue-600 text-white text-xs font-semibold shadow-sm'
                     : msg.isError
-                    ? 'bg-rose-950/40 border border-rose-500/40 text-rose-200 text-xs'
-                    : 'bg-[#101933] border border-cyan-500/25 text-slate-100'
+                    ? 'bg-rose-50 border border-rose-200 text-rose-700 text-xs'
+                    : 'bg-white border border-slate-200 text-slate-800 shadow-sm'
                 }`}
               >
                 {isUser ? (
@@ -352,14 +350,14 @@ export const CustomerAiSpecialistChat: React.FC<CustomerAiSpecialistChatProps> =
                 ) : msg.isError ? (
                   <div className="space-y-2">
                     <div className="flex items-start gap-1.5 text-[11px] leading-relaxed">
-                      <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                      <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
                       <span>{msg.text}</span>
                     </div>
                     {onEscalateToLiveAdmin && (
                       <button
                         type="button"
                         onClick={onEscalateToLiveAdmin}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 text-[10px] font-bold cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[10px] font-bold cursor-pointer"
                       >
                         <Headphones className="w-3 h-3" />
                         <span>Open Live Admin Chat</span>
@@ -375,7 +373,7 @@ export const CustomerAiSpecialistChat: React.FC<CustomerAiSpecialistChatProps> =
         })}
 
         {isLoading && (
-          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#101933]/70 border border-cyan-500/20 w-fit text-[11px] text-cyan-300">
+          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200 w-fit text-[11px] text-blue-600 shadow-sm">
             <Sparkles className="w-3.5 h-3.5 animate-spin" />
             <span>
               {useWebResearch
@@ -404,13 +402,13 @@ export const CustomerAiSpecialistChat: React.FC<CustomerAiSpecialistChatProps> =
               ? 'Key, পেমেন্ট (bKash/Nagad/UPI) বা প্যানেল নিয়ে প্রশ্ন করুন...'
               : 'Ask about keys, bKash/Nagad/UPI, or panel setup...'
           }
-          className="flex-1 px-3 py-2 rounded-xl bg-[#070B16] border border-[#1E2B4D] text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#00F0FF]"
+          className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
         />
         <button
           type="submit"
           disabled={!input.trim() || isLoading}
           aria-label="Ask AI Specialist"
-          className="btn-tactile h-9 px-3 rounded-xl bg-gradient-to-r from-[#00D8F5] to-[#2563EB] hover:brightness-110 text-[#04101E] font-black text-xs flex items-center justify-center gap-1 shrink-0 disabled:opacity-50 cursor-pointer"
+          className="btn-tactile h-9 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-1 shrink-0 disabled:opacity-50 cursor-pointer shadow-sm"
         >
           <Send className="w-3.5 h-3.5" />
           {!compact && <span className="hidden sm:inline">Ask AI</span>}
@@ -418,12 +416,12 @@ export const CustomerAiSpecialistChat: React.FC<CustomerAiSpecialistChatProps> =
       </form>
 
       {onEscalateToLiveAdmin && (
-        <div className="flex items-center justify-between text-[10px] text-slate-400 pt-0.5">
+        <div className="flex items-center justify-between text-[10px] text-slate-500 pt-0.5">
           <span>Need manual TrxID approval or HWID reset?</span>
           <button
             type="button"
             onClick={onEscalateToLiveAdmin}
-            className="text-[#00F0FF] hover:underline font-bold cursor-pointer"
+            className="text-blue-600 hover:underline font-bold cursor-pointer"
           >
             Message Live Admin →
           </button>

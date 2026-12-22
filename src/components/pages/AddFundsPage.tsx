@@ -1,30 +1,27 @@
 import React, { useState } from 'react';
-import { 
-  Wallet, 
-  CreditCard, 
-  Copy, 
-  Check, 
-  ShieldCheck, 
-  PlusCircle, 
-  AlertCircle, 
+import {
+  Wallet,
+  Copy,
+  Check,
+  PlusCircle,
+  AlertCircle,
   ArrowRight,
   Clock,
   CheckCircle2,
-  Upload,
-  Image as ImageIcon,
-  Eye,
   XCircle,
-  Sparkles
+  Sparkles,
+  Hash,
+  Phone,
+  ExternalLink
 } from 'lucide-react';
-import { PAYMENT_METHODS } from '../../data/mockData';
+import { PAYMENT_METHODS } from '../../data/storeDefaults';
 import { PaymentMethodType, Deposit } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useOrder } from '../../context/OrderContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAdmin } from '../../context/AdminContext';
-import { compressImage } from '../../utils/imageCompressor';
 import { isDepositApprovedStatus } from '../../utils/syncHelpers';
-import { PaymentRailGraphic } from '../common/CyberTrustSeal';
+import { getOfficialPaymentLogo } from '../../utils/paymentLogos';
 import { openAiSpecialist } from '../../services/aiAssistantClient';
 
 interface AddFundsPageProps {
@@ -42,10 +39,8 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
     initialAmount && initialAmount > 0 ? String(Math.ceil(initialAmount)) : '100'
   );
   const [selectedGateway, setSelectedGateway] = useState<PaymentMethodType>('bkash');
-  const [screenshotData, setScreenshotData] = useState<string | null>(null);
-  const [screenshotFileName, setScreenshotFileName] = useState<string>('');
-  const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
-  const [isCompressing, setIsCompressing] = useState(false);
+  const [transactionReference, setTransactionReference] = useState<string>('');
+  const [senderPhone, setSenderPhone] = useState<string>(user?.whatsapp || user?.phone || '');
   const [copied, setCopied] = useState(false);
   const [copiedDepositId, setCopiedDepositId] = useState<string | null>(null);
   const [showPayInstructions, setShowPayInstructions] = useState(false);
@@ -59,15 +54,21 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
     }
   }, [initialAmount]);
 
+  React.useEffect(() => {
+    if (!senderPhone && (user?.whatsapp || user?.phone)) {
+      setSenderPhone(user.whatsapp || user.phone || '');
+    }
+  }, [user?.whatsapp, user?.phone]);
+
   if (!isAuthenticated || !user) {
     return (
       <div className="py-12 max-w-md mx-auto px-4 text-center">
-        <div className="glass-floating rounded-3xl p-8 space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center justify-center mx-auto">
+        <div className="bg-white border border-slate-200 shadow-sm rounded-3xl p-8 space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center mx-auto">
             <Wallet className="w-7 h-7" />
           </div>
-          <h2 className="text-xl font-black text-white">Sign In to Add Money</h2>
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <h2 className="text-xl font-black text-slate-900">Sign In to Add Money</h2>
+          <p className="text-xs text-slate-500 leading-relaxed">
             Your wallet balance and deposit history are strictly private to your account. Please log in to add funds.
           </p>
         </div>
@@ -75,10 +76,7 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
     );
   }
 
-  // Strictly isolate deposit history to authenticated customer's UID
   const myDeposits = deposits.filter(d => d.userId === user.uid);
-
-  // Active gateway config from admin or default
   const activeMethods = paymentMethods.length > 0 ? paymentMethods : PAYMENT_METHODS;
   const gatewayConfig = activeMethods.find(m => m.id === selectedGateway) || activeMethods[1] || PAYMENT_METHODS[1];
   const isPayhubInr = selectedGateway === 'payhub';
@@ -99,10 +97,10 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
   const quickAmounts = isPayhubInr ? [50, 100, 100.5, 200, 500, 1000] : [50, 100, 200, 500, 1000, 2000];
 
   const availableGateways = [
-    { id: 'bkash' as PaymentMethodType, name: 'bKash QR', badge: 'BDT' },
-    { id: 'nagad' as PaymentMethodType, name: 'Nagad QR', badge: 'BDT' },
-    { id: 'payhub' as PaymentMethodType, name: 'UPI / Paytm (INR)', badge: 'INR Instant' },
-    { id: 'upi' as PaymentMethodType, name: 'India UPI QR', badge: 'Manual QR' }
+    { id: 'bkash' as PaymentMethodType, name: 'bKash', badge: 'TrxID Verify' },
+    { id: 'nagad' as PaymentMethodType, name: 'Nagad', badge: 'TrxID Verify' },
+    { id: 'payhub' as PaymentMethodType, name: 'UPI / Paytm', badge: 'Auto INR' },
+    { id: 'upi' as PaymentMethodType, name: 'Direct UPI', badge: 'UTR Verify' }
   ].filter((gw) => {
     const cfg = activeMethods.find((m) => m.id === gw.id);
     return cfg ? cfg.enabled !== false : true;
@@ -156,74 +154,28 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
     }
     setErrorMsg('');
     setShowPayInstructions(true);
-    showToast('info', 'Payment Instructions Ready', `Scan the QR code and transfer ৳${parsed} via ${gatewayConfig.name}`);
-  };
-
-  const handleScreenshotUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
-      const err = 'Please select a valid image file (JPG, PNG, WebP).';
-      setErrorMsg(err);
-      showToast('warning', 'Invalid File Type!', err);
-      return;
-    }
-
-    setScreenshotFile(file);
-    setScreenshotFileName(file.name);
-    setErrorMsg('');
-    setIsCompressing(true);
-
-    try {
-      const compressed = await compressImage(file, 760, 760, 0.68);
-      setScreenshotData(compressed);
-      showToast('info', 'Screenshot Attached', 'Your payment receipt is compressed and ready to submit.');
-    } catch (err: any) {
-      const errTxt = err?.message || 'Could not process screenshot image. Please choose another image.';
-      setErrorMsg(errTxt);
-      setScreenshotData(null);
-      setScreenshotFile(null);
-      showToast('error', 'Image Error', errTxt);
-    } finally {
-      setIsCompressing(false);
-    }
+    showToast('info', 'Payment Instructions Ready', `Send ৳${parsed} via ${gatewayConfig.name} and enter your TrxID.`);
   };
 
   const handleConfirmDeposit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting || isCompressing) return;
+    if (isSubmitting) return;
 
-    if (!screenshotData && !screenshotFile) {
-      const err = 'Please upload your payment screenshot before submitting!';
+    const cleanTrxId = transactionReference.trim().toUpperCase();
+    if (!cleanTrxId || cleanTrxId.length < 4) {
+      const err = 'Please enter a valid Transaction ID (TrxID / UTR) from your payment receipt (minimum 4 characters).';
       setErrorMsg(err);
-      showToast('warning', 'Please Upload a Payment Screenshot!', 'Attach your transaction screenshot to proceed.');
+      showToast('warning', 'Transaction ID Required', err);
       return;
     }
 
     setErrorMsg('');
     setIsSubmitting(true);
     const parsed = parseInt(amount, 10);
+    const cleanSender = senderPhone.trim() || user?.whatsapp || user?.phone || 'Customer';
 
     try {
-      let finalProofUrl = screenshotData || '';
-
-      // Ensure compressed payload well under Firestore's 1MB doc limit (avoiding hanging Storage calls)
-      if (screenshotFile && (!finalProofUrl || finalProofUrl.length > 280_000)) {
-        finalProofUrl = await compressImage(screenshotFile, 720, 720, 0.62);
-      }
-
-      if (!finalProofUrl) {
-        throw new Error('Could not read payment screenshot. Please attach your image again.');
-      }
-
-      const depositPromise = addDeposit(
-        parsed,
-        selectedGateway,
-        user?.whatsapp || user?.phone || 'Customer',
-        `PROOF-${Date.now().toString().slice(-6)}`,
-        finalProofUrl
-      );
+      const depositPromise = addDeposit(parsed, selectedGateway, cleanSender, cleanTrxId);
 
       const timeoutPromise = new Promise<{ success: boolean; error?: string }>((resolve) =>
         setTimeout(() => resolve({ success: false, error: 'Request timed out. Please check your connection and try again.' }), 9000)
@@ -237,13 +189,11 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
 
       if (res.success && res.deposit) {
         sendTelegramNotification(
-          'New Wallet Deposit Request!',
-          `Customer ${user?.name || 'Customer'} submitted a deposit proof screenshot of ৳${parsed} via ${gatewayConfig.name}. Please open Admin Panel to verify and approve.`
+          'New Wallet Deposit TrxID!',
+          `Customer ${user?.name || 'Customer'} submitted a deposit of ৳${parsed} via ${gatewayConfig.name} (TrxID: ${cleanTrxId}). Please open Admin Panel to verify and approve.`
         );
 
-        setScreenshotData(null);
-        setScreenshotFile(null);
-        setScreenshotFileName('');
+        setTransactionReference('');
         setShowPayInstructions(false);
 
         if (onDepositSubmitted) {
@@ -260,7 +210,7 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
       }
     } catch (err: any) {
       console.error('[Confirm Deposit Error]:', err);
-      const errTxt = err?.message || 'Unexpected error submitting deposit proof. Please try again.';
+      const errTxt = err?.message || 'Unexpected error submitting deposit TrxID. Please try again.';
       setErrorMsg(errTxt);
       showToast('error', 'Deposit Failed', errTxt);
     } finally {
@@ -268,44 +218,45 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
     }
   };
 
+  const activeGatewayLogo = getOfficialPaymentLogo(gatewayConfig.id);
+
   return (
     <div className="py-6 sm:py-10 max-w-3xl mx-auto px-3 sm:px-6 animate-in fade-in duration-200">
-      
       {/* Current Balance Banner */}
-      <div className="relative rounded-3xl overflow-hidden glass-floating border-cyan-400/35 p-6 sm:p-7 mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-400 to-transparent shadow-[0_0_12px_rgba(0,240,255,0.8)]" />
+      <div className="relative rounded-3xl overflow-hidden bg-white border border-slate-200 shadow-sm p-6 sm:p-7 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-600 via-sky-500 to-emerald-500" />
         <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-cyan-500 to-blue-600 text-white flex items-center justify-center shadow-[0_0_15px_rgba(0,240,255,0.4)]">
+          <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center">
             <Wallet className="w-6 h-6" />
           </div>
           <div>
-            <span className="text-xs text-cyan-300 uppercase tracking-wider font-semibold">
+            <span className="text-xs text-slate-500 uppercase tracking-wider font-bold">
               Available Wallet Balance
             </span>
-            <div className="text-3xl font-black text-white font-mono-num">
-              ৳ <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400">{userBalance}</span>
+            <div className="text-3xl font-black text-slate-900 font-mono-num">
+              ৳ <span className="text-emerald-700">{userBalance}</span>
             </div>
           </div>
         </div>
 
-        <div className="text-xs text-gray-300 max-w-xs">
-          {language === 'bn' 
-            ? 'টাকা যোগ করে রাখুন এবং প্রতিটি অর্ডারে স্ক্রিনশট বা কোনো প্রকার ট্রানজেকশন আইডি ছাড়াই ১-ক্লিকে ইনস্ট্যান্ট কেনাকাটা করুন।'
-            : 'Preload your balance for 1-click instant orders with zero payment delays.'}
+        <div className="text-xs text-slate-600 max-w-xs leading-relaxed">
+          {language === 'bn'
+            ? 'টাকা যোগ করে রাখুন এবং প্রতিটি অর্ডারে কোনো ঝামেলা ছাড়াই ১-ক্লিকে ইনস্ট্যান্ট কেনাকাটা করুন।'
+            : 'Preload your wallet via TrxID or Hosted Gateway for 1-click instant orders.'}
         </div>
       </div>
 
-      {/* Auto Deposit Bonus Banner if enabled by Admin */}
+      {/* Auto Deposit Bonus Banner */}
       {depositBonus?.enabled && depositBonus.bonusPercent > 0 && (
-        <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-emerald-950/70 via-cyan-950/50 to-purple-950/60 border border-emerald-400/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs shadow-lg">
-          <div className="flex items-center gap-2 text-emerald-300 font-bold">
-            <span className="px-2 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-black uppercase">
+        <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs shadow-xs">
+          <div className="flex items-center gap-2 text-emerald-800 font-bold">
+            <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black uppercase">
               +{depositBonus.bonusPercent}% BONUS
             </span>
             <span>{depositBonus.labelText || `Get ${depositBonus.bonusPercent}% extra wallet credit on deposits ৳${depositBonus.minAmount}+`}</span>
           </div>
           {estimatedBonus > 0 && (
-            <span className="text-emerald-300 font-black">
+            <span className="text-emerald-700 font-black">
               You receive: ৳{parsedAmountNum + estimatedBonus} (+৳{estimatedBonus} bonus)
             </span>
           )}
@@ -313,10 +264,10 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
       )}
 
       {/* Add Money Form */}
-      <div className="glass-floating rounded-3xl p-5 sm:p-7 mb-8">
+      <div className="bg-white border border-slate-200 shadow-sm rounded-3xl p-5 sm:p-7 mb-8">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-          <h2 className="text-xl sm:text-2xl font-bold text-white flex items-center gap-2">
-            <PlusCircle className="w-6 h-6 text-emerald-400" />
+          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 flex items-center gap-2">
+            <PlusCircle className="w-6 h-6 text-emerald-600" />
             <span>Add Money</span>
           </h2>
           <button
@@ -329,55 +280,66 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
                 autoSend: true,
               })
             }
-            className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0C2138] hover:bg-[#112D4D] border border-cyan-500/40 text-cyan-200 text-xs font-bold cursor-pointer"
+            className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-xs font-bold cursor-pointer"
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#00F0FF]" />
-            <span>Payment / TrxID AI Help</span>
+            <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+            <span>Payment Help</span>
           </button>
         </div>
 
         {!showPayInstructions ? (
           <form onSubmit={handleProceed} className="space-y-5">
-            {/* Payment Gateway Select */}
+            {/* Payment Gateway Select with Official Logos */}
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-2">
-                Payment Gateway
+              <label className="block text-xs font-bold text-slate-700 mb-2">
+                Select Payment Gateway
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {availableGateways.map(gw => (
-                  <button
-                    key={gw.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedGateway(gw.id);
-                      setErrorMsg('');
-                    }}
-                    className={`btn-tactile p-3 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1.5 ${
-                      selectedGateway === gw.id
-                        ? 'bg-[#12203E] border-cyan-400 shadow-[0_0_16px_rgba(0,240,255,0.24)] text-white'
-                        : 'bg-[#080a12]/90 border-gray-800 text-gray-400 hover:text-white hover:border-slate-700'
-                    }`}
-                  >
-                    <PaymentRailGraphic
-                      method={gw.id === 'bkash' || gw.id === 'nagad' || gw.id === 'payhub' || gw.id === 'upi' ? gw.id : 'wallet'}
-                      className="w-8 h-8"
-                    />
-                    <span className="text-xs font-bold block leading-tight">{gw.name}</span>
-                    <span className="text-[10px] text-cyan-400/90 font-semibold block">{gw.badge}</span>
-                  </button>
-                ))}
+                {availableGateways.map(gw => {
+                  const logoUrl = getOfficialPaymentLogo(gw.id);
+                  const isSelected = selectedGateway === gw.id;
+                  return (
+                    <button
+                      key={gw.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedGateway(gw.id);
+                        setErrorMsg('');
+                      }}
+                      className={`btn-tactile p-3 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1.5 ${
+                        isSelected
+                          ? 'bg-blue-50 border-blue-600 ring-2 ring-blue-500/20 text-blue-900'
+                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      {logoUrl ? (
+                        <img
+                          src={logoUrl}
+                          alt={gw.name}
+                          className="w-10 h-10 rounded-xl object-cover border border-slate-200 bg-white shadow-xs"
+                        />
+                      ) : (
+                        <Wallet className="w-8 h-8 text-emerald-600" />
+                      )}
+                      <span className="text-xs font-extrabold block leading-tight">{gw.name}</span>
+                      <span className={`text-[10px] font-semibold block ${isSelected ? 'text-blue-700' : 'text-slate-500'}`}>
+                        {gw.badge}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             {/* Amount input */}
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-2">
+              <label className="block text-xs font-bold text-slate-700 mb-2">
                 {isPayhubInr
                   ? 'Amount in INR (e.g. 100 or 100.50 — Min: ₹1)'
                   : 'Amount (Min: 1 ৳ - Max: 50000 ৳)'}
               </label>
               <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-gray-400">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-slate-500">
                   {isPayhubInr ? '₹' : '৳'}
                 </span>
                 <input
@@ -389,11 +351,10 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   placeholder={isPayhubInr ? 'e.g. 100 or 100.50' : 'Enter Amount'}
-                  className="w-full pl-9 pr-4 py-3.5 rounded-2xl bg-[#080a12] border border-gray-700 text-white font-bold text-lg focus:outline-none focus:border-cyan-400 shadow-inner font-mono"
+                  className="w-full pl-9 pr-4 py-3.5 rounded-2xl bg-slate-50 border border-slate-300 text-slate-900 font-bold text-lg focus:outline-none focus:bg-white focus:border-blue-600 font-mono"
                 />
               </div>
 
-              {/* Quick Amount Pills */}
               <div className="flex flex-wrap gap-2 mt-2.5">
                 {quickAmounts.map(amt => {
                   const valStr = Number.isInteger(amt) ? String(amt) : amt.toFixed(2);
@@ -402,10 +363,10 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
                       key={amt}
                       type="button"
                       onClick={() => setAmount(valStr)}
-                      className={`px-3 py-1 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                         amount === valStr
-                          ? 'bg-purple-600/30 border-purple-400 text-purple-200'
-                          : 'bg-gray-900 border-gray-800 text-gray-400 hover:text-white'
+                          ? 'bg-blue-600 border-blue-600 text-white'
+                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                       }`}
                     >
                       +{isPayhubInr ? '₹' : '৳'}{valStr}
@@ -415,139 +376,140 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
               </div>
 
               {isPayhubInr && (
-                <div className="mt-3 p-3.5 rounded-2xl bg-[#091224] border border-cyan-500/30 text-xs space-y-1.5">
+                <div className="mt-3 p-3.5 rounded-2xl bg-blue-50 border border-blue-200 text-xs space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-400">Wallet Credit (1 INR = ৳{inrToBdtRate})</span>
-                    <span className="font-mono font-black text-emerald-400">৳{effectiveBdtCredit}</span>
+                    <span className="text-slate-700 flex items-center gap-1.5 font-medium">
+                      <ExternalLink className="w-3.5 h-3.5 text-blue-600" />
+                      <span>Hosted Gateway Credit (1 INR = ৳{inrToBdtRate})</span>
+                    </span>
+                    <span className="font-mono font-black text-emerald-700">৳{effectiveBdtCredit}</span>
                   </div>
-                  <p className="text-[11px] text-cyan-200/80">
-                    Pay with Google Pay, PhonePe, Paytm, or any UPI app. Balance credits after backend verification of <code className="font-mono text-cyan-300">SUCCESS</code>.
+                  <p className="text-[11px] text-slate-600">
+                    Redirects to the secure hosted gateway (Google Pay, PhonePe, Paytm, or any UPI app) and verifies automatically upon return.
                   </p>
                 </div>
               )}
             </div>
 
             {errorMsg && (
-              <p className="text-xs text-red-400 flex items-center gap-1">
+              <p className="text-xs text-rose-600 font-medium flex items-center gap-1">
                 <AlertCircle className="w-3.5 h-3.5" />
                 {errorMsg}
               </p>
             )}
 
             {parsedAmountNum > 0 && (
-              <div className="p-3 rounded-2xl bg-[#070B16]/90 border border-emerald-500/25 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-slate-400">Projected Balance After Top-Up</span>
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-slate-600 font-medium">Projected Balance After Top-Up</span>
                 <div className="font-mono-num font-black flex items-center gap-2">
-                  <span className="text-slate-400">৳{userBalance}</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-cyan-400" />
-                  <span className="text-emerald-400">
+                  <span className="text-slate-500">৳{userBalance}</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-blue-600" />
+                  <span className="text-emerald-700">
                     ৳{Math.round((userBalance + parsedAmountNum + estimatedBonus) * 100) / 100}
                   </span>
                 </div>
               </div>
             )}
 
-            {/* Submit Button */}
             <button
               type="submit"
               disabled={isSubmitting}
-              className="btn-tactile w-full py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-black text-sm sm:text-base tracking-wide uppercase shadow-lg shadow-emerald-950/50 hover:shadow-emerald-900/60 flex items-center justify-center gap-2 cursor-pointer"
+              className="btn-tactile w-full py-4 rounded-2xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-extrabold text-sm sm:text-base tracking-wide uppercase shadow-md shadow-blue-600/20 flex items-center justify-center gap-2 cursor-pointer"
             >
               <span>
                 {isPayhubInr
                   ? isSubmitting
-                    ? 'Creating PayHub Order...'
-                    : `Pay ₹${amount || '0'} via UPI / Paytm (INR)`
-                  : 'Click Here To Add Money'}
+                    ? 'Redirecting to Hosted Gateway...'
+                    : `Proceed to Hosted Gateway (₹${amount || '0'})`
+                  : `Continue with ${gatewayConfig.name}`}
               </span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
         ) : (
-          /* Step 2: Display QR Scanner & Upload Screenshot Only (Requirement 6) */
           <form onSubmit={handleConfirmDeposit} className="space-y-5 animate-in fade-in">
-            <div className="p-4 rounded-2xl bg-[#090e1c] border border-cyan-500/40 text-xs space-y-4">
-              <div className="flex items-center justify-between pb-2 border-b border-gray-800">
-                <span className="font-bold text-cyan-300">
-                  Scan & Pay via {gatewayConfig.name}
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-4">
+              <div className="flex items-center justify-between pb-2.5 border-b border-slate-200">
+                <span className="font-bold text-slate-900">
+                  Send & Verify TrxID via {gatewayConfig.name}
                 </span>
-                <span className="text-sm font-black text-emerald-400">৳{amount}</span>
+                <span className="text-sm font-black text-emerald-700 font-mono-num">৳{amount}</span>
               </div>
 
-              {/* QR Scanner Display */}
-              <div className="flex flex-col items-center justify-center p-3 bg-black/60 rounded-2xl border border-gray-800">
-                <img
-                  src={gatewayConfig.qrImage || 'https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=01799882211'}
-                  alt={`${gatewayConfig.name} QR Code`}
-                  className="w-48 h-48 rounded-xl object-contain bg-white p-2 border-2 border-cyan-400/50 shadow-lg"
-                />
-                <div className="mt-2.5 flex items-center gap-2">
-                  <span className="text-[11px] text-gray-400 font-mono">
-                    Number: <strong className="text-white">{gatewayConfig.accountNumber}</strong>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy(gatewayConfig.accountNumber)}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-[10px] font-bold cursor-pointer transition-colors"
-                  >
-                    {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                    <span>{copied ? 'Copied' : 'Copy'}</span>
-                  </button>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-white rounded-2xl border border-slate-200 shadow-xs">
+                <div className="flex items-center gap-3 min-w-0">
+                  {activeGatewayLogo ? (
+                    <img
+                      src={activeGatewayLogo}
+                      alt={gatewayConfig.name}
+                      className="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0"
+                    />
+                  ) : (
+                    <Wallet className="w-8 h-8 text-emerald-600 shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">
+                      {gatewayConfig.accountType} Account
+                    </span>
+                    <span className="text-sm font-black text-slate-900 font-mono select-all block truncate">
+                      {gatewayConfig.accountNumber}
+                    </span>
+                  </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleCopy(gatewayConfig.accountNumber)}
+                  className="btn-tactile inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-xs font-bold cursor-pointer shrink-0"
+                >
+                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copied ? 'Copied Number' : 'Copy Number'}</span>
+                </button>
               </div>
 
-              {/* Instructions */}
-              <div className="text-[11px] text-gray-300 space-y-1 bg-gray-900/60 p-3 rounded-xl border border-gray-800">
-                <p>1. Open your <strong>{gatewayConfig.name}</strong> app and scan the QR code above.</p>
-                <p>2. Send the exact amount: <strong className="text-emerald-400">৳{amount}</strong></p>
-                <p>3. Take a screenshot of the payment receipt screen and upload it below.</p>
-                <p className="text-cyan-400 font-semibold">• No transaction ID or phone number needed — upload only the screenshot!</p>
+              <div className="text-[11px] text-slate-700 space-y-1 bg-white p-3 rounded-xl border border-slate-200">
+                <p>1. Open your <strong>{gatewayConfig.name}</strong> app and send exact amount: <strong className="text-emerald-700">৳{amount}</strong></p>
+                <p>2. Copy the <strong>Transaction ID (TrxID / UTR)</strong> from your payment confirmation.</p>
+                <p className="text-blue-700 font-semibold">• No screenshot upload needed — enter your exact TrxID below for Admin verification!</p>
               </div>
             </div>
 
-            {/* SCREENSHOT UPLOAD FIELD */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1.5">
-                Upload Payment Screenshot <span className="text-red-400">*</span>
-              </label>
-
-              <div className="relative border-2 border-dashed border-gray-700 hover:border-cyan-400 rounded-2xl p-4 text-center bg-[#080a12] transition-colors">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label htmlFor="deposit-trx-id" className="block text-xs font-bold text-slate-800 mb-1.5 flex items-center gap-1.5">
+                  <Hash className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Transaction ID / TrxID <span className="text-rose-500">*</span></span>
+                </label>
                 <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleScreenshotUpload}
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  id="deposit-trx-id"
+                  type="text"
+                  required
+                  minLength={4}
+                  value={transactionReference}
+                  onChange={(e) => setTransactionReference(e.target.value.toUpperCase())}
+                  placeholder="e.g. BKH92X71Q or UTR123456"
+                  className="w-full px-3.5 py-3 rounded-2xl bg-slate-50 border border-slate-300 text-slate-900 font-mono text-xs uppercase placeholder-slate-400 focus:outline-none focus:bg-white focus:border-blue-500"
                 />
+              </div>
 
-                {screenshotData ? (
-                  <div className="space-y-2">
-                    <img
-                      src={screenshotData}
-                      alt="Uploaded payment proof"
-                      className="max-h-40 mx-auto rounded-lg border border-cyan-500/40 object-contain shadow-md"
-                    />
-                    <p className="text-xs text-emerald-400 font-semibold flex items-center justify-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      {screenshotFileName || 'Screenshot attached successfully'}
-                    </p>
-                    <span className="text-[10px] text-gray-400 underline">Tap to change image</span>
-                  </div>
-                ) : (
-                  <div className="py-4 space-y-2">
-                    <div className="w-10 h-10 rounded-full bg-cyan-950/80 text-cyan-400 border border-cyan-500/30 flex items-center justify-center mx-auto">
-                      <Upload className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-white">Choose from Phone Gallery or Files</p>
-                      <p className="text-[10px] text-gray-400 mt-0.5">PNG, JPG, or WebP up to 5MB</p>
-                    </div>
-                  </div>
-                )}
+              <div>
+                <label htmlFor="deposit-sender-phone" className="block text-xs font-bold text-slate-800 mb-1.5 flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Sender Number / UPI (Optional)</span>
+                </label>
+                <input
+                  id="deposit-sender-phone"
+                  type="text"
+                  value={senderPhone}
+                  onChange={(e) => setSenderPhone(e.target.value)}
+                  placeholder="e.g. 017XXXXXXXX"
+                  className="w-full px-3.5 py-3 rounded-2xl bg-slate-50 border border-slate-300 text-slate-900 font-mono text-xs placeholder-slate-400 focus:outline-none focus:bg-white focus:border-emerald-500"
+                />
               </div>
             </div>
 
             {errorMsg && (
-              <p className="text-xs text-red-400 flex items-center gap-1">
+              <p className="text-xs text-rose-600 font-medium flex items-center gap-1">
                 <AlertCircle className="w-3.5 h-3.5" />
                 {errorMsg}
               </p>
@@ -557,28 +519,28 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
               <button
                 type="button"
                 onClick={() => setShowPayInstructions(false)}
-                className="w-1/3 py-3.5 rounded-2xl bg-gray-800 hover:bg-gray-700 text-gray-300 font-bold text-xs"
+                className="btn-tactile w-1/3 py-3.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
               >
-                Cancel
+                Back
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || isCompressing}
-                className="w-2/3 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs tracking-wide uppercase shadow-lg shadow-emerald-950/50 disabled:opacity-50 cursor-pointer"
+                disabled={isSubmitting}
+                className="btn-tactile w-2/3 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs tracking-wide uppercase shadow-md shadow-emerald-600/20 disabled:opacity-50 cursor-pointer"
               >
-                {isCompressing ? 'Compressing Image...' : isSubmitting ? 'Submitting...' : 'Submit Payment Proof'}
+                {isSubmitting ? 'Submitting TrxID...' : 'Submit Deposit TrxID'}
               </button>
             </div>
           </form>
         )}
       </div>
 
-      {/* My Deposits List (Strictly Isolated to user.uid) */}
+      {/* My Deposits List */}
       <div id="my-deposits-section" className="space-y-4">
-        <h3 className="text-lg font-bold text-white">My Deposits</h3>
+        <h3 className="text-lg font-extrabold text-slate-900">My Deposits</h3>
 
         {myDeposits.length === 0 ? (
-          <div className="glass-panel rounded-2xl p-6 text-center text-xs text-gray-400">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">
             No deposits made yet on this account. Add funds to see your personal transaction history.
           </div>
         ) : (
@@ -591,11 +553,11 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
               return (
                 <div
                   key={dep.id}
-                  className="glass-floating rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  className="bg-white border border-slate-200 shadow-xs rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                 >
                   <div>
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-gray-400 font-mono">
-                      <span className="text-cyan-400 font-bold">{dep.depositRef}</span>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 font-mono">
+                      <span className="text-blue-700 font-bold">{dep.depositRef}</span>
                       <button
                         type="button"
                         onClick={() => {
@@ -606,12 +568,12 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
                           setTimeout(() => setCopiedDepositId(null), 1800);
                         }}
                         aria-label={`Copy deposit reference ${dep.depositRef}`}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-800/80 hover:bg-slate-700 text-[10px] font-sans font-bold text-cyan-300 cursor-pointer"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-sans font-bold text-slate-700 cursor-pointer"
                       >
                         {copiedDepositId === dep.id ? (
                           <>
-                            <Check className="w-2.5 h-2.5 text-emerald-400" />
-                            <span className="text-emerald-300">Copied</span>
+                            <Check className="w-2.5 h-2.5 text-emerald-600" />
+                            <span className="text-emerald-700">Copied</span>
                           </>
                         ) : (
                           <>
@@ -621,41 +583,46 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
                         )}
                       </button>
                       <span>•</span>
-                      <span className="uppercase">{dep.paymentMethod === 'payhub' ? 'UPI / Paytm (INR)' : dep.paymentMethod}</span>
+                      <span className="uppercase font-semibold">{dep.paymentMethod === 'payhub' ? 'UPI / Paytm (INR)' : dep.paymentMethod}</span>
                       <span>•</span>
                       <span className="tabular-nums">{new Date(dep.createdAt).toLocaleString('en-GB')}</span>
                     </div>
-                    <div className="text-base font-extrabold text-white mt-0.5 flex items-center gap-2 font-mono-num">
+                    <div className="text-base font-black text-slate-900 mt-0.5 flex flex-wrap items-center gap-2 font-mono-num">
                       <span>৳{dep.amount}</span>
+                      {dep.transactionReference && (
+                        <span className="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-[10px] font-mono text-blue-700">
+                          TrxID: {dep.transactionReference}
+                        </span>
+                      )}
                       {dep.bonusAmount && dep.bonusAmount > 0 ? (
-                        <span className="text-[11px] font-bold text-emerald-400">
+                        <span className="text-[11px] font-bold text-emerald-700">
                           (+৳{dep.bonusAmount} bonus)
                         </span>
                       ) : null}
                     </div>
                     {isRejected && dep.rejectionReason && (
-                      <p className="text-[11px] text-rose-400 mt-0.5">Reason: {dep.rejectionReason}</p>
+                      <p className="text-[11px] text-rose-600 mt-0.5">Reason: {dep.rejectionReason}</p>
                     )}
                   </div>
 
                   <div className="flex items-center gap-2">
                     {isCompleted && (
-                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">
+                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>COMPLETED</span>
                       </span>
                     )}
 
                     {isRejected && (
-                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-rose-500/15 text-rose-300 border border-rose-500/40">
+                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
                         <XCircle className="w-3.5 h-3.5" />
-                        <span>FAILED / REJECTED</span>
+                        <span>REJECTED</span>
                       </span>
                     )}
 
                     {isUnpaid && (
                       <>
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/40 uppercase mr-1">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 uppercase mr-1">
                           <Clock className="w-3 h-3" />
                           <span>{dep.status === 'VERIFICATION_PENDING' ? 'PENDING REVIEW' : 'PENDING'}</span>
                         </span>
@@ -667,7 +634,7 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
                             setShowPayInstructions(true);
                             window.scrollTo({ top: 100, behavior: 'smooth' });
                           }}
-                          className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md transition-colors cursor-pointer"
+                          className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
                         >
                           Pay Now
                         </button>
@@ -680,7 +647,6 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
           </div>
         )}
       </div>
-
     </div>
   );
 };

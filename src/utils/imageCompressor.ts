@@ -57,7 +57,10 @@ const drawScaledJpeg = (img: HTMLImageElement, maxWidth: number, maxHeight: numb
   ctx.fillRect(0, 0, width, height);
   ctx.drawImage(img, 0, 0, width, height);
 
-  const dataUrl = canvas.toDataURL('image/jpeg', quality);
+  let dataUrl = canvas.toDataURL('image/webp', quality);
+  if (!dataUrl || !dataUrl.startsWith('data:image/webp')) {
+    dataUrl = canvas.toDataURL('image/jpeg', quality);
+  }
 
   // Immediately free mobile GPU/Canvas backing buffer
   canvas.width = 0;

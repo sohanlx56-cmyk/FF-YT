@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { GAMES } from '../../data/mockData';
+import { GAMES } from '../../data/storeDefaults';
 import { useAdmin } from '../../context/AdminContext';
 import { Search, X, Flame, Heart, Package } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
@@ -83,7 +83,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-14 sm:pt-20 px-3 sm:px-4 bg-black/80 backdrop-blur-md animate-in fade-in"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-14 sm:pt-20 px-3 sm:px-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in"
       role="dialog"
       aria-modal="true"
       aria-label="Search panels"
@@ -91,13 +91,13 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-xl glass-floating rounded-2xl overflow-hidden animate-gaming-enter"
+        className="relative w-full max-w-xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden animate-gaming-enter"
       >
-        <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#00F0FF] to-transparent" />
+        <div className="h-[3px] w-full bg-gradient-to-r from-blue-600 via-sky-500 to-emerald-500" />
 
         {/* Search Input Bar */}
-        <div className="p-3.5 sm:p-4 border-b border-[#16203A] flex items-center gap-3">
-          <Search className="w-5 h-5 text-[#00F0FF] shrink-0" />
+        <div className="p-3.5 sm:p-4 border-b border-slate-200 flex items-center gap-3 bg-white">
+          <Search className="w-5 h-5 text-blue-600 shrink-0" />
           <input
             ref={inputRef}
             type="text"
@@ -108,14 +108,14 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             }
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="w-full bg-transparent text-white placeholder-slate-500 text-sm sm:text-base focus:outline-none"
+            className="w-full bg-transparent text-slate-900 placeholder-slate-400 text-sm sm:text-base focus:outline-none"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
               aria-label="Clear search query"
-              className="text-slate-400 hover:text-white p-1 cursor-pointer"
+              className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -123,14 +123,14 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-[#121B33] text-slate-300 hover:text-white cursor-pointer"
+            className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-600 cursor-pointer"
           >
             ESC
           </button>
         </div>
 
         {/* Quick Category & Stock Filter Strip */}
-        <div className="px-3.5 py-2.5 bg-[#080D1B] border-b border-[#16203A] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {SEARCH_CAT_FILTERS.map((cat) => (
             <button
               key={cat.id}
@@ -138,8 +138,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
               onClick={() => setCatFilter(cat.id)}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wider whitespace-nowrap border transition-colors cursor-pointer ${
                 catFilter === cat.id
-                  ? 'bg-[#0C2138] border-[#00F0FF] text-white'
-                  : 'bg-[#0A101F] border-[#1A2542] text-slate-400 hover:text-white'
+                  ? 'bg-blue-600 border-blue-600 text-white shadow-sm'
+                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
               {cat.label}
@@ -151,8 +151,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             onClick={() => setOnlyInStock((v) => !v)}
             className={`ml-auto px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap border transition-colors cursor-pointer inline-flex items-center gap-1 ${
               onlyInStock
-                ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-300'
-                : 'bg-[#0A101F] border-[#1A2542] text-slate-400 hover:text-white'
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
             }`}
           >
             <Package className="w-3 h-3" />
@@ -161,8 +161,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         </div>
 
         {/* Results List */}
-        <div className="max-h-[60dvh] overflow-y-auto p-3 sm:p-4 space-y-2">
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-1 mb-1 flex items-center justify-between">
+        <div className="max-h-[60dvh] overflow-y-auto p-3 sm:p-4 space-y-2 bg-white">
+          <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-1 flex items-center justify-between">
             <span>
               {query.trim() || catFilter !== 'all' || onlyInStock
                 ? `Matching Panels (${results.length})`
@@ -173,7 +173,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           </div>
 
           {results.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-400 space-y-2">
+            <div className="p-8 text-center text-xs text-slate-500 space-y-2">
               <p>No matching panels found for your current filter.</p>
               {(query || catFilter !== 'all' || onlyInStock) && (
                 <button
@@ -183,7 +183,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                     setCatFilter('all');
                     setOnlyInStock(false);
                   }}
-                  className="px-3 py-1.5 rounded-lg bg-[#121B33] text-[#00F0FF] font-bold text-[11px] cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 font-bold text-[11px] cursor-pointer hover:bg-blue-100"
                 >
                   Reset Search Filters
                 </button>
@@ -203,10 +203,10 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                     onClose();
                     onSelectGame(game.id);
                   }}
-                  className="w-full text-left flex items-center justify-between gap-3 p-2.5 sm:p-3 rounded-xl bg-[#060A15] hover:bg-[#101932] border border-[#18223D] hover:border-cyan-400/60 transition-colors cursor-pointer group"
+                  className="w-full text-left flex items-center justify-between gap-3 p-2.5 sm:p-3 rounded-xl bg-slate-50/70 hover:bg-blue-50/60 border border-slate-200 hover:border-blue-300 transition-colors cursor-pointer group"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-11 h-11 rounded-xl overflow-hidden bg-slate-900 border border-[#1E2C4F] shrink-0">
+                    <div className="w-11 h-11 rounded-xl overflow-hidden bg-white border border-slate-200 shrink-0 shadow-sm">
                       <SafeImage
                         src={game.image}
                         alt={game.name}
@@ -215,19 +215,19 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                     </div>
 
                     <div className="min-w-0">
-                      <h4 className="text-xs sm:text-sm font-bold text-white group-hover:text-[#00F0FF] transition-colors flex items-center gap-1.5 truncate">
+                      <h4 className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-blue-700 transition-colors flex items-center gap-1.5 truncate">
                         <span className="truncate">{game.name}</span>
-                        {game.isHot && <Flame className="w-3.5 h-3.5 text-orange-400 shrink-0" />}
-                        {isFav && <Heart className="w-3 h-3 text-rose-400 fill-rose-400 shrink-0" />}
+                        {game.isHot && <Flame className="w-3.5 h-3.5 text-orange-500 shrink-0" />}
+                        {isFav && <Heart className="w-3 h-3 text-rose-500 fill-rose-500 shrink-0" />}
                       </h4>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400 mt-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
                         <span>{game.categoryLabel}</span>
                         <span>·</span>
                         <span
                           className={
                             stockSummary.isOutOfStock
-                              ? 'text-rose-400 font-semibold'
-                              : 'text-emerald-400 font-semibold'
+                              ? 'text-rose-600 font-semibold'
+                              : 'text-emerald-600 font-semibold'
                           }
                         >
                           {stockSummary.stockLabel}
@@ -237,10 +237,10 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                   </div>
 
                   <div className="text-right shrink-0">
-                    <span className="font-mono-num text-xs sm:text-sm font-black text-[#00F0FF] block">
+                    <span className="font-mono-num text-xs sm:text-sm font-black text-blue-700 block">
                       From ৳{priceSummary.minPrice}
                     </span>
-                    <span className="text-[10px] text-slate-400 group-hover:text-emerald-400 font-semibold">
+                    <span className="text-[10px] text-slate-500 group-hover:text-blue-600 font-semibold">
                       Open →
                     </span>
                   </div>
