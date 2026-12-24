@@ -21,7 +21,7 @@ import {
   Activity
 } from 'lucide-react';
 import { DashboardWidgetPrefs, Order } from '../../types';
-import { DEFAULT_SITE_SETTINGS } from '../../data/storeDefaults';
+import { DEFAULT_SITE_SETTINGS } from '../../config/storeCatalog';
 
 interface AdminDashboardProps {
   onNavigateTab: (tab: string) => void;

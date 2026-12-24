@@ -28,8 +28,10 @@ import {
   Sparkles,
   Search,
   Webhook,
-  HardDrive
+  Smartphone
 } from 'lucide-react';
+import { signInWithPopup } from 'firebase/auth';
+import { auth, googleProvider } from '../../config/firebase';
 import { useAdmin } from '../../context/AdminContext';
 import { useOrder } from '../../context/OrderContext';
 import { AdminDashboard } from './AdminDashboard';
@@ -53,7 +55,7 @@ import { AdminCrmAndChatManager } from './AdminCrmAndChatManager';
 import { AdminPageBuilder } from './AdminPageBuilder';
 import { AdminControlCenter } from './AdminControlCenter';
 import { AdminSupplierApiManager } from './AdminSupplierApiManager';
-import { AdminGoogleDriveManager } from './AdminGoogleDriveManager';
+import { AdminPaymentApiManager } from './AdminPaymentApiManager';
 import { ScreenshotModal } from './ScreenshotModal';
 import { CyberAmbientBackdrop } from '../common/CyberAmbientBackdrop';
 
@@ -69,6 +71,7 @@ export type AdminTab =
   | 'panel-status'
   | 'reviews'
   | 'payments'
+  | 'payment-api'
   | 'theme'
   | 'builder'
   | 'pages'
@@ -79,7 +82,6 @@ export type AdminTab =
   | 'banners'
   | 'supplier-api'
   | 'control-center'
-  | 'google-drive'
   | 'security';
 
 class AdminErrorBoundary extends React.Component<
@@ -167,6 +169,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onExitAdmin }) => {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isSyncingNow, setIsSyncingNow] = useState(false);
+  const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [globalQuery, setGlobalQuery] = useState('');
   const [selectedScreenshot, setSelectedScreenshot] = useState<{
@@ -264,9 +267,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onExitAdmin }) => {
     { id: 'products' as AdminTab, label: 'Products & Packages', icon: Package },
     { 
       id: 'supplier-api' as AdminTab, 
-      label: 'API Auto-Buy & Reseller Bots', 
+      label: 'Reseller Key API (Auto-Buy)', 
       icon: Webhook,
-      badge: 'LIVE',
+      badge: supplierApis.filter(s => s.enabled).length > 0 ? `${supplierApis.filter(s => s.enabled).length} API` : 'LIVE',
       badgeColor: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
     },
     { 
@@ -300,7 +303,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onExitAdmin }) => {
       badge: pendingReviewsCount > 0 ? `${pendingReviewsCount} New` : undefined,
       badgeColor: 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
     },
-    { id: 'payments' as AdminTab, label: 'Payment Gateways & TrxID', icon: CreditCard },
+    { id: 'payments' as AdminTab, label: 'Payment Numbers & TrxID', icon: CreditCard },
+    { id: 'payment-api' as AdminTab, label: 'Payment App API (BongoPay)', icon: Smartphone },
     { id: 'theme' as AdminTab, label: 'Brand & Theme Studio', icon: Palette },
     { id: 'builder' as AdminTab, label: 'Storefront & Categories', icon: LayoutGrid },
     { id: 'pages' as AdminTab, label: 'Dynamic Page Builder', icon: FileText },
@@ -313,17 +317,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onExitAdmin }) => {
       badgeColor: 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
     },
     { id: 'telegram' as AdminTab, label: 'Telegram Bot Alerts', icon: Send },
-    {
-      id: 'supplier-api' as AdminTab,
-      label: 'API Auto-Buy & Reseller Bots',
-      icon: Webhook,
-      badge: supplierApis.filter(s => s.enabled).length > 0 ? `${supplierApis.filter(s => s.enabled).length} API` : undefined,
-      badgeColor: 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
-    },
     { id: 'links' as AdminTab, label: 'Website Links & Header', icon: Globe },
     { id: 'banners' as AdminTab, label: 'Hero, Ticker & Banners', icon: ImageIcon },
     { id: 'control-center' as AdminTab, label: 'Control Center & AI', icon: Sparkles },
-    { id: 'google-drive' as AdminTab, label: 'Google Drive Backups', icon: HardDrive },
     { id: 'security' as AdminTab, label: 'System, Auth & Backup', icon: ShieldCheck }
   ];
 
@@ -473,8 +469,31 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onExitAdmin }) => {
               <div className="flex flex-wrap items-center gap-2.5 text-amber-300">
                 <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
                 <span className="font-semibold">
-                  Cloud Sync Disconnected — Sign out and unlock Admin with your verified email &amp; password.
+                  Firebase Admin সেশন সংযুক্ত নেই — ডিপোজিট Approve করতে Google দিয়ে লগইন করুন।
                 </span>
+                <button
+                  type="button"
+                  disabled={isConnectingGoogle}
+                  onClick={async () => {
+                    setIsConnectingGoogle(true);
+                    try {
+                      const cred = await signInWithPopup(auth, googleProvider);
+                      if (cred.user.email?.toLowerCase() === 'sohan647644@gmail.com') {
+                        showToast('success', 'Admin Google Connected', 'এখন ডিপোজিট Approve ও সব সেটিংস সেভ করা যাবে।');
+                        await refreshFromServer().catch(() => {});
+                      } else {
+                        showToast('warning', 'Different Email', `দয়া করে sohan647644@gmail.com দিয়ে লগইন করুন (${cred.user.email}).`);
+                      }
+                    } catch (err: any) {
+                      showToast('error', 'Google Connect Failed', err?.message || 'Pop-up blocked or cancelled.');
+                    } finally {
+                      setIsConnectingGoogle(false);
+                    }
+                  }}
+                  className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black cursor-pointer disabled:opacity-60"
+                >
+                  {isConnectingGoogle ? 'Connecting...' : 'Connect Google Admin'}
+                </button>
               </div>
             )}
 
@@ -552,6 +571,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onExitAdmin }) => {
               <AdminPaymentSettings />
             )}
 
+            {currentTab === 'payment-api' && (
+              <AdminPaymentApiManager />
+            )}
+
             {currentTab === 'telegram' && (
               <AdminTelegramSettings />
             )}
@@ -590,10 +613,6 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onExitAdmin }) => {
 
             {currentTab === 'control-center' && (
               <AdminControlCenter />
-            )}
-
-            {currentTab === 'google-drive' && (
-              <AdminGoogleDriveManager />
             )}
 
             {currentTab === 'security' && (

@@ -47,7 +47,7 @@ export const VideoGuideModal: React.FC<VideoGuideModalProps> = ({ isOpen, onClos
             {siteSettings.youtubeUrl && siteSettings.youtubeUrl.includes('embed') ? (
               <iframe
                 src={siteSettings.youtubeUrl}
-                title="2XESHOP Order Guide"
+                title="FF YT SHOP Order Guide"
                 className="w-full h-full border-0"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
@@ -55,9 +55,9 @@ export const VideoGuideModal: React.FC<VideoGuideModalProps> = ({ isOpen, onClos
             ) : (
               <div className="relative w-full h-full flex flex-col items-center justify-center text-center p-6 bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900">
                 <img
-                  src="/assets/aistudio/Screenshot_20261106-144741_Chrome_0d3fc2fa.jpg"
-                  alt="Order Guide Banner"
-                  className="absolute inset-0 w-full h-full object-cover opacity-35"
+                  src="/assets/banners/thumb-howto.svg"
+                  alt="FF YT SHOP Order Guide Banner"
+                  className="absolute inset-0 w-full h-full object-cover opacity-55"
                 />
                 <div className="relative z-10 space-y-3">
                   <a

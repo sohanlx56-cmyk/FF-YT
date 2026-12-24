@@ -3,7 +3,7 @@ import { ShieldCheck, Key, Star, CheckCircle2, ChevronDown, ChevronUp, Radio, Za
 import { useAdmin } from '../../context/AdminContext';
 import { useOrder } from '../../context/OrderContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { GAMES } from '../../data/storeDefaults';
+import { GAMES } from '../../config/storeCatalog';
 import { computeRealMarketplaceSnapshot } from '../../utils/gamingPlatformHelpers';
 import { LiveStatusSection } from './LiveStatusSection';
 

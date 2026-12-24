@@ -874,7 +874,7 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
                     )}
 
                     <a
-                      href={`https://wa.me/8801799882211?text=${encodeURIComponent(`Hello 2XESHOP, inquiring about ${entry.refCode}`)}`}
+                      href={`https://wa.me/8801799882211?text=${encodeURIComponent(`Hello FF YT SHOP, inquiring about ${entry.refCode}`)}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition-colors"

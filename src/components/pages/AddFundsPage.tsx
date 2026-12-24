@@ -14,7 +14,7 @@ import {
   Phone,
   ExternalLink
 } from 'lucide-react';
-import { PAYMENT_METHODS } from '../../data/storeDefaults';
+import { PAYMENT_METHODS } from '../../config/storeCatalog';
 import { PaymentMethodType, Deposit } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useOrder } from '../../context/OrderContext';
@@ -44,8 +44,23 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
   const [copied, setCopied] = useState(false);
   const [copiedDepositId, setCopiedDepositId] = useState<string | null>(null);
   const [showPayInstructions, setShowPayInstructions] = useState(false);
+  const [useManualTrx, setUseManualTrx] = useState(false);
+  const [bongopayEnabled, setBongopayEnabled] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  React.useEffect(() => {
+    let active = true;
+    fetch('/api/bongopay/config')
+      .then((r) => (r.ok ? r.json() : { enabled: false }))
+      .then((d) => {
+        if (active) setBongopayEnabled(Boolean(d?.enabled));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   React.useEffect(() => {
     if (initialAmount && initialAmount > 0) {
@@ -80,6 +95,10 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
   const activeMethods = paymentMethods.length > 0 ? paymentMethods : PAYMENT_METHODS;
   const gatewayConfig = activeMethods.find(m => m.id === selectedGateway) || activeMethods[1] || PAYMENT_METHODS[1];
   const isPayhubInr = selectedGateway === 'payhub';
+  const isBongoPayAuto =
+    bongopayEnabled &&
+    !useManualTrx &&
+    (selectedGateway === 'bkash' || selectedGateway === 'nagad');
   const inrToBdtRate = gatewayConfig?.inrToBdtRate && gatewayConfig.inrToBdtRate > 0 ? gatewayConfig.inrToBdtRate : 1.4;
   const userBalance = user?.walletBalance ?? user?.balance ?? 0;
 
@@ -97,8 +116,8 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
   const quickAmounts = isPayhubInr ? [50, 100, 100.5, 200, 500, 1000] : [50, 100, 200, 500, 1000, 2000];
 
   const availableGateways = [
-    { id: 'bkash' as PaymentMethodType, name: 'bKash', badge: 'TrxID Verify' },
-    { id: 'nagad' as PaymentMethodType, name: 'Nagad', badge: 'TrxID Verify' },
+    { id: 'bkash' as PaymentMethodType, name: 'bKash', badge: bongopayEnabled ? 'BongoPay Auto' : 'TrxID Verify' },
+    { id: 'nagad' as PaymentMethodType, name: 'Nagad', badge: bongopayEnabled ? 'BongoPay Auto' : 'TrxID Verify' },
     { id: 'payhub' as PaymentMethodType, name: 'UPI / Paytm', badge: 'Auto INR' },
     { id: 'upi' as PaymentMethodType, name: 'Direct UPI', badge: 'UTR Verify' }
   ].filter((gw) => {
@@ -152,6 +171,41 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
       showToast('warning', 'Invalid Amount!', err);
       return;
     }
+
+    if (isBongoPayAuto) {
+      setErrorMsg('');
+      setIsSubmitting(true);
+      try {
+        const orderRef = `DEP-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+        const res = await fetch('/api/bongopay/create-payment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            amount: parsed,
+            currency: 'BDT',
+            order_id: orderRef,
+            customerName: user?.name || user?.email || 'Customer',
+            description: `FF YT Wallet Add Fund (৳${parsed})`,
+            paymentMethod: selectedGateway,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          checkout_url?: string;
+          message?: string;
+        };
+        if (res.ok && data.ok && data.checkout_url) {
+          showToast('info', 'Opening BongoPay Checkout...', `Complete ৳${parsed} payment securely.`);
+          window.location.assign(data.checkout_url);
+          return;
+        }
+        setErrorMsg(data.message || 'BongoPay checkout unavailable right now. Try manual TrxID below.');
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
     setErrorMsg('');
     setShowPayInstructions(true);
     showToast('info', 'Payment Instructions Ready', `Send ৳${parsed} via ${gatewayConfig.name} and enter your TrxID.`);
@@ -421,10 +475,28 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
                   ? isSubmitting
                     ? 'Redirecting to Hosted Gateway...'
                     : `Proceed to Hosted Gateway (₹${amount || '0'})`
+                  : isBongoPayAuto
+                  ? isSubmitting
+                    ? 'Opening BongoPay...'
+                    : `Pay ৳${amount || '0'} via BongoPay (${gatewayConfig.name})`
                   : `Continue with ${gatewayConfig.name}`}
               </span>
               <ArrowRight className="w-4 h-4" />
             </button>
+
+            {bongopayEnabled && (selectedGateway === 'bkash' || selectedGateway === 'nagad') && (
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={() => setUseManualTrx((prev) => !prev)}
+                  className="text-[11px] font-bold text-slate-500 hover:text-blue-600 underline cursor-pointer"
+                >
+                  {useManualTrx
+                    ? '← BongoPay অটো পেমেন্টে ফিরে যান'
+                    : 'অথবা ম্যানুয়ালি Send Money / TrxID দিয়ে জমা দিন'}
+                </button>
+              </div>
+            )}
           </form>
         ) : (
           <form onSubmit={handleConfirmDeposit} className="space-y-5 animate-in fade-in">

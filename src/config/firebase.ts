@@ -71,38 +71,80 @@ export interface FirestoreErrorInfo {
   };
 }
 
-const MANAGED_FALLBACK_DB_ID = 'ai-studio-2xeshop-cb094c80-be6a-4c88-9fe8-2e7dee43e4fd';
+const FF_YT_FIREBASE_PROJECT_ID = 'ff-yt-d61b7';
+const FF_YT_DEFAULT_DB_ID = '(default)';
 
-function normalizeFirestoreDatabaseId(raw?: string): string {
+const FF_YT_FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyDAw7qOSu_GqidkMErfNvDGyRs4SeNgXvU',
+  authDomain: 'ff-yt-d61b7.firebaseapp.com',
+  projectId: FF_YT_FIREBASE_PROJECT_ID,
+  storageBucket: 'ff-yt-d61b7.firebasestorage.app',
+  messagingSenderId: '448099659100',
+  appId: '1:448099659100:web:e0db8395cfc5e00ff52599',
+  measurementId: 'G-WDMJV4N9WF',
+};
+
+function normalizeAuthDomain(raw?: string): string {
   const val = (raw || '').trim();
-  if (!val) return MANAGED_FALLBACK_DB_ID;
+  if (!val) return '';
+  return val.replace(/^https?:\/\//i, '').replace(/\/.*$/, '').trim();
+}
+
+function normalizeFirestoreDatabaseId(raw: string | undefined, fallback: string): string {
+  const val = (raw || '').trim();
+  if (!val) return fallback;
+  // Guard against Realtime Database URLs accidentally stored in VITE_FIREBASE_DATABASE_ID
   if (
     /^https?:\/\//i.test(val) ||
     val.includes('/') ||
     val.includes('firebaseio.com') ||
     val.includes('firebasedatabase.app')
   ) {
-    return MANAGED_FALLBACK_DB_ID;
+    return fallback;
   }
   return val;
 }
 
-export const isUsingCustomFirebaseEnv = false;
+const envApiKey = (import.meta.env.VITE_FIREBASE_API_KEY || '').trim();
+const envAuthDomain = normalizeAuthDomain(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN);
+const envProjectId = (import.meta.env.VITE_FIREBASE_PROJECT_ID || '').trim();
+const envAppId = (import.meta.env.VITE_FIREBASE_APP_ID || '').trim();
+const envStorageBucket = (import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '').trim();
+const envMessagingSenderId = (import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '').trim();
+const envMeasurementId = (import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || '').trim();
+const rawEnvDatabaseId = (import.meta.env.VITE_FIREBASE_DATABASE_ID || '').trim();
 
-const rawAppletDbId = (appletFirebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
-const resolvedManagedDbId = normalizeFirestoreDatabaseId(rawAppletDbId);
+// Only accept VITE_FIREBASE_* overrides when they explicitly target ff-yt-d61b7 so stale env vars
+// from older Firebase projects can never hijack Auth, Firestore, or Storage.
+const hasMatchingEnv = Boolean(
+  envProjectId === FF_YT_FIREBASE_PROJECT_ID && envApiKey && envAuthDomain && envAppId
+);
 
-export const firebaseConfig = {
-  apiKey: appletFirebaseConfig.apiKey,
-  authDomain: appletFirebaseConfig.authDomain,
-  projectId: appletFirebaseConfig.projectId,
-  storageBucket: appletFirebaseConfig.storageBucket,
-  messagingSenderId: appletFirebaseConfig.messagingSenderId,
-  appId: appletFirebaseConfig.appId,
-  measurementId: appletFirebaseConfig.measurementId || undefined,
-  databaseURL: undefined,
-  firestoreDatabaseId: resolvedManagedDbId
-};
+export const isUsingCustomFirebaseEnv = hasMatchingEnv;
+
+export const firebaseConfig = hasMatchingEnv
+  ? {
+      apiKey: envApiKey,
+      authDomain: envAuthDomain,
+      projectId: FF_YT_FIREBASE_PROJECT_ID,
+      storageBucket: envStorageBucket || FF_YT_FIREBASE_CONFIG.storageBucket,
+      messagingSenderId: envMessagingSenderId || FF_YT_FIREBASE_CONFIG.messagingSenderId,
+      appId: envAppId,
+      measurementId: envMeasurementId || FF_YT_FIREBASE_CONFIG.measurementId,
+      databaseURL: undefined,
+      firestoreDatabaseId: normalizeFirestoreDatabaseId(rawEnvDatabaseId, FF_YT_DEFAULT_DB_ID)
+    }
+  : {
+      apiKey: FF_YT_FIREBASE_CONFIG.apiKey,
+      authDomain: FF_YT_FIREBASE_CONFIG.authDomain,
+      projectId: FF_YT_FIREBASE_CONFIG.projectId,
+      storageBucket: FF_YT_FIREBASE_CONFIG.storageBucket,
+      messagingSenderId: FF_YT_FIREBASE_CONFIG.messagingSenderId,
+      appId: FF_YT_FIREBASE_CONFIG.appId,
+      measurementId: FF_YT_FIREBASE_CONFIG.measurementId,
+      databaseURL: undefined,
+      firestoreDatabaseId: FF_YT_DEFAULT_DB_ID
+    };
 
 export const firestoreDatabaseId: string = firebaseConfig.firestoreDatabaseId;
 
@@ -160,9 +202,9 @@ try {
     console.warn('[Cloud Functions Init]:', fnErr);
   }
 
-  console.log('[2XESHOP] Connected to Firebase project:', firebaseConfig.projectId, 'DB:', firestoreDatabaseId);
+  console.log('[FF YT SHOP] Connected to Firebase project:', firebaseConfig.projectId, 'DB:', firestoreDatabaseId);
 } catch (error) {
-  console.error('[2XESHOP] Error initializing Firebase:', error);
+  console.error('[FF YT SHOP] Error initializing Firebase:', error);
   app = getApps().length ? getApp() : initializeApp(firebaseConfig);
   auth = getAuth(app);
   googleProvider = new GoogleAuthProvider();
@@ -220,7 +262,7 @@ export const analyticsPromise: Promise<Analytics | null> = (async () => {
       return getAnalytics(app);
     }
   } catch (err) {
-    console.warn('[2XESHOP Analytics notice]:', err);
+    console.warn('[FF YT SHOP Analytics notice]:', err);
   }
   return null;
 })();
@@ -254,7 +296,7 @@ export const appCheckPromise: Promise<AppCheck | null> = (async () => {
       isTokenAutoRefreshEnabled: true
     });
   } catch (err) {
-    console.warn('[2XESHOP AppCheck Notice]:', err);
+    console.warn('[FF YT SHOP AppCheck Notice]:', err);
     return null;
   }
 })();
@@ -268,7 +310,7 @@ export const messagingPromise: Promise<Messaging | null> = (async () => {
       return getMessaging(app);
     }
   } catch (err) {
-    console.warn('[2XESHOP FCM Notice]:', err);
+    console.warn('[FF YT SHOP FCM Notice]:', err);
   }
   return null;
 })();

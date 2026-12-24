@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FAQS } from '../../data/storeDefaults';
+import { FAQS } from '../../config/storeCatalog';
 import { useLanguage } from '../../context/LanguageContext';
 import { useOrder } from '../../context/OrderContext';
 import { useAdmin } from '../../context/AdminContext';
@@ -147,7 +147,7 @@ export const SupportPage: React.FC = () => {
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-black text-slate-900">
-                {language === 'bn' ? '2XESHOP AI সাপোর্ট ও প্যানেল স্পেশালিস্ট' : '2XESHOP AI Support & Panel Specialist'}
+                {language === 'bn' ? 'FF YT SHOP AI সাপোর্ট ও প্যানেল স্পেশালিস্ট' : 'FF YT SHOP AI Support & Panel Specialist'}
               </h2>
               <p className="text-xs text-slate-500">
                 Instant key diagnostics, bKash/Nagad/PayHub payment help & panel setup guides
@@ -174,7 +174,7 @@ export const SupportPage: React.FC = () => {
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
               <span>Real-Time Live Support Chat</span>
             </h2>
-            <p className="text-xs text-slate-500">Chat directly with an online 2XESHOP agent inside the website.</p>
+            <p className="text-xs text-slate-500">Chat directly with an online FF YT SHOP agent inside the website.</p>
           </div>
           <span className="text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full">
             {liveChatMessages.length} messages

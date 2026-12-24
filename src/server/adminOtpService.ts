@@ -40,7 +40,66 @@ function getSigningSecret(): Buffer {
   if (envSecret.length >= 16) {
     return crypto.createHash('sha256').update(envSecret).digest();
   }
+  const tgToken = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  if (tgToken.length > 10) {
+    return crypto.createHash('sha256').update(`ffyt_otp_hmac_v2:${tgToken}`).digest();
+  }
   return EPHEMERAL_SESSION_SECRET;
+}
+
+const usedStatelessChallengeIds = new Map<string, number>();
+const statelessAttemptCounts = new Map<string, number>();
+
+interface SignedChallengePayload {
+  id: string;
+  uid: string;
+  origin: string;
+  salt: string;
+  otpHash: string;
+  exp: number;
+}
+
+function signChallengePayload(payload: SignedChallengePayload): string {
+  const body = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getSigningSecret())
+    .update(`v2.${body}`)
+    .digest('base64url');
+  return `v2.${body}.${sig}`;
+}
+
+function parseSignedChallengeToken(token: string): SignedChallengePayload | null {
+  if (!token || !token.startsWith('v2.')) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [, body, sig] = parts;
+  if (!body || !sig) return null;
+  const expectedSig = crypto
+    .createHmac('sha256', getSigningSecret())
+    .update(`v2.${body}`)
+    .digest('base64url');
+  const sigBuf = Buffer.from(sig, 'utf8');
+  const expBuf = Buffer.from(expectedSig, 'utf8');
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as Partial<SignedChallengePayload>;
+    if (
+      !parsed ||
+      typeof parsed.id !== 'string' ||
+      typeof parsed.uid !== 'string' ||
+      typeof parsed.origin !== 'string' ||
+      typeof parsed.salt !== 'string' ||
+      typeof parsed.otpHash !== 'string' ||
+      typeof parsed.exp !== 'number'
+    ) {
+      return null;
+    }
+    return parsed as SignedChallengePayload;
+  } catch {
+    return null;
+  }
 }
 
 function hashOtp(salt: string, otp: string): string {
@@ -67,6 +126,12 @@ function cleanupExpired(now = Date.now()): void {
     }
   }
   globalSendTimestamps = globalSendTimestamps.filter((t) => now - t < SEND_WINDOW_MS);
+  for (const [cid, exp] of usedStatelessChallengeIds.entries()) {
+    if (exp <= now) usedStatelessChallengeIds.delete(cid);
+  }
+  if (statelessAttemptCounts.size > 500) {
+    statelessAttemptCounts.clear();
+  }
 }
 
 const OFFICIAL_AISTUDIO_APP_ORIGINS = [
@@ -260,9 +325,18 @@ export async function sendAdminTelegramOtp(params: {
   }
 
   const otp = String(crypto.randomInt(100000, 1000000));
-  const challengeId = crypto.randomBytes(16).toString('hex');
+  const rawChallengeId = crypto.randomBytes(16).toString('hex');
   const salt = crypto.randomBytes(16).toString('hex');
+  const otpHash = hashOtp(salt, otp);
   const expiresAt = now + ADMIN_OTP_TTL_MS;
+  const challengeId = signChallengePayload({
+    id: rawChallengeId,
+    uid: params.uid,
+    origin: reqOrigin,
+    salt,
+    otpHash,
+    exp: expiresAt,
+  });
 
   const text = [
     '🔐 FF YT SHOP — Admin Login OTP (1 Min)',
@@ -319,7 +393,7 @@ export async function sendAdminTelegramOtp(params: {
     email: params.email,
     origin: reqOrigin,
     salt,
-    otpHash: hashOtp(salt, otp),
+    otpHash,
     expiresAt,
     attemptsLeft: MAX_VERIFY_ATTEMPTS,
   });
@@ -385,8 +459,78 @@ export function verifyAdminTelegramOtp(params: {
     };
   }
 
-  const record = challenges.get(challengeId);
-  if (!record || record.uid !== params.uid) {
+  const inMemoryRecord = challenges.get(challengeId);
+  if (inMemoryRecord) {
+    if (inMemoryRecord.uid !== params.uid) {
+      return {
+        ok: false,
+        httpStatus: 400,
+        verified: false,
+        errorCode: 'CHALLENGE_EXPIRED',
+        message: 'OTP expired or invalid. Please tap Resend OTP for a new 1-minute code.',
+      };
+    }
+
+    if (inMemoryRecord.origin && reqOrigin && inMemoryRecord.origin !== reqOrigin) {
+      challenges.delete(challengeId);
+      return {
+        ok: false,
+        httpStatus: 403,
+        verified: false,
+        errorCode: 'ORIGIN_MISMATCH',
+        message: 'OTP was requested from a different link. Request a fresh OTP on this website.',
+      };
+    }
+
+    if (inMemoryRecord.expiresAt <= now) {
+      challenges.delete(challengeId);
+      return {
+        ok: false,
+        httpStatus: 400,
+        verified: false,
+        errorCode: 'CHALLENGE_EXPIRED',
+        message: 'OTP expired (60-second limit). Please tap Resend OTP for a new code.',
+      };
+    }
+
+    const candidateHash = hashOtp(inMemoryRecord.salt, otp);
+    if (!timingSafeHexEqual(candidateHash, inMemoryRecord.otpHash)) {
+      inMemoryRecord.attemptsLeft -= 1;
+      if (inMemoryRecord.attemptsLeft <= 0) {
+        challenges.delete(challengeId);
+        return {
+          ok: false,
+          httpStatus: 403,
+          verified: false,
+          attemptsLeft: 0,
+          errorCode: 'TOO_MANY_ATTEMPTS',
+          message: 'Too many wrong OTP attempts. Please request a fresh OTP.',
+        };
+      }
+      return {
+        ok: false,
+        httpStatus: 400,
+        verified: false,
+        attemptsLeft: inMemoryRecord.attemptsLeft,
+        errorCode: 'INVALID_OTP',
+        message: `Wrong OTP code. ${inMemoryRecord.attemptsLeft} attempt(s) remaining.`,
+      };
+    }
+
+    challenges.delete(challengeId);
+    const otpSessionToken = issueAdminOtpSessionToken(params.uid, params.email, reqOrigin);
+    return {
+      ok: true,
+      httpStatus: 200,
+      verified: true,
+      otpSessionToken,
+      message: 'Telegram OTP verified successfully.',
+    };
+  }
+
+  // Serverless cross-instance fallback: verify HMAC-signed v2 challenge token
+  const signedPayload = parseSignedChallengeToken(challengeId);
+  if (!signedPayload || signedPayload.uid !== params.uid) {
     return {
       ok: false,
       httpStatus: 400,
@@ -396,8 +540,17 @@ export function verifyAdminTelegramOtp(params: {
     };
   }
 
-  if (record.origin && reqOrigin && record.origin !== reqOrigin) {
-    challenges.delete(challengeId);
+  if (usedStatelessChallengeIds.has(signedPayload.id)) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      verified: false,
+      errorCode: 'CHALLENGE_EXPIRED',
+      message: 'This OTP code was already used. Please request a fresh 1-minute OTP.',
+    };
+  }
+
+  if (signedPayload.origin && reqOrigin && signedPayload.origin !== reqOrigin) {
     return {
       ok: false,
       httpStatus: 403,
@@ -407,8 +560,7 @@ export function verifyAdminTelegramOtp(params: {
     };
   }
 
-  if (record.expiresAt <= now) {
-    challenges.delete(challengeId);
+  if (signedPayload.exp <= now) {
     return {
       ok: false,
       httpStatus: 400,
@@ -418,32 +570,37 @@ export function verifyAdminTelegramOtp(params: {
     };
   }
 
-  const candidateHash = hashOtp(record.salt, otp);
-  if (!timingSafeHexEqual(candidateHash, record.otpHash)) {
-    record.attemptsLeft -= 1;
-    if (record.attemptsLeft <= 0) {
-      challenges.delete(challengeId);
-      return {
-        ok: false,
-        httpStatus: 403,
-        verified: false,
-        attemptsLeft: 0,
-        errorCode: 'TOO_MANY_ATTEMPTS',
-        message: 'Too many wrong OTP attempts. Please request a fresh OTP.',
-      };
-    }
+  const usedAttempts = statelessAttemptCounts.get(signedPayload.id) || 0;
+  if (usedAttempts >= MAX_VERIFY_ATTEMPTS) {
     return {
       ok: false,
-      httpStatus: 400,
+      httpStatus: 403,
       verified: false,
-      attemptsLeft: record.attemptsLeft,
-      errorCode: 'INVALID_OTP',
-      message: `Wrong OTP code. ${record.attemptsLeft} attempt(s) remaining.`,
+      attemptsLeft: 0,
+      errorCode: 'TOO_MANY_ATTEMPTS',
+      message: 'Too many wrong OTP attempts. Please request a fresh OTP.',
     };
   }
 
-  // Single-use: consume immediately
-  challenges.delete(challengeId);
+  const candidateHash = hashOtp(signedPayload.salt, otp);
+  if (!timingSafeHexEqual(candidateHash, signedPayload.otpHash)) {
+    const nextAttempts = usedAttempts + 1;
+    statelessAttemptCounts.set(signedPayload.id, nextAttempts);
+    const left = Math.max(0, MAX_VERIFY_ATTEMPTS - nextAttempts);
+    return {
+      ok: false,
+      httpStatus: left === 0 ? 403 : 400,
+      verified: false,
+      attemptsLeft: left,
+      errorCode: left === 0 ? 'TOO_MANY_ATTEMPTS' : 'INVALID_OTP',
+      message:
+        left === 0
+          ? 'Too many wrong OTP attempts. Please request a fresh OTP.'
+          : `Wrong OTP code. ${left} attempt(s) remaining.`,
+    };
+  }
+
+  usedStatelessChallengeIds.set(signedPayload.id, signedPayload.exp);
   const otpSessionToken = issueAdminOtpSessionToken(params.uid, params.email, reqOrigin);
   return {
     ok: true,

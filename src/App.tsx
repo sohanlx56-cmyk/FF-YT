@@ -51,9 +51,10 @@ import { FirebaseSetupModal } from './components/modals/FirebaseSetupModal';
 import { QuickBuyDrawer } from './components/modals/QuickBuyDrawer';
 import { PanelCompareModal } from './components/modals/PanelCompareModal';
 import { PayhubReturnModal } from './components/modals/PayhubReturnModal';
+import { BongopayReturnModal } from './components/modals/BongopayReturnModal';
 import { isValidPayhubOrderId } from './utils/payhub';
 
-import { GAMES } from './data/storeDefaults';
+import { GAMES } from './config/storeCatalog';
 import { Game, GameCategory, TopUpPackage, PaymentMethodType } from './types';
 import { Wrench, Megaphone, Sparkles, AlertTriangle, X, GitCompare, ArrowRight, ShieldCheck } from 'lucide-react';
 
@@ -124,12 +125,39 @@ function MainAppContent() {
   const [pendingPayhubOrderId, setPendingPayhubOrderId] = useState<string | null>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
+      if (params.get('bongopay_status')) return null;
       const raw = (params.get('payhub_order_id') || params.get('order_id') || '').trim();
       return raw && isValidPayhubOrderId(raw) ? raw : null;
     } catch {
       return null;
     }
   });
+  const [bongopayReturn, setBongopayReturn] = useState<{
+    status: 'success' | 'cancel' | null;
+    orderId: string | null;
+  }>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const st = (params.get('bongopay_status') || '').toLowerCase();
+      if (st !== 'success' && st !== 'cancel') return { status: null, orderId: null };
+      return { status: st, orderId: (params.get('order_id') || '').trim() || null };
+    } catch {
+      return { status: null, orderId: null };
+    }
+  });
+
+  const handleDismissBongopayReturn = () => {
+    setBongopayReturn({ status: null, orderId: null });
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('bongopay_status');
+      url.searchParams.delete('order_id');
+      const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+      window.history.replaceState({}, '', nextUrl || '/');
+    } catch {
+      // ignore
+    }
+  };
 
   const handleDismissPayhubReturn = () => {
     setPendingPayhubOrderId(null);
@@ -875,6 +903,17 @@ function MainAppContent() {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onOpenAuth={() => handleOpenAuth('login')}
+      />
+
+      <BongopayReturnModal
+        status={bongopayReturn.status}
+        orderId={bongopayReturn.orderId}
+        onDismiss={handleDismissBongopayReturn}
+        onOpenOrders={() => {
+          setOrdersFilter('all');
+          setCurrentTab('my-orders');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
       />
 
     </div>

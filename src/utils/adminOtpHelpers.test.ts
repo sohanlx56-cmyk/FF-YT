@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import {
   ADMIN_OTP_TTL_MS,
   formatOtpCountdown,
@@ -168,3 +169,145 @@ test('verifyAdminTelegramOtp rejects malformed, locked-origin, or expired challe
     else process.env.ALLOWED_ADMIN_ORIGIN = prevOrigin;
   }
 });
+
+function buildSignedV2Challenge(params: {
+  tgToken: string;
+  id: string;
+  uid: string;
+  origin: string;
+  otp: string;
+  exp: number;
+}): string {
+  const secret = crypto.createHash('sha256').update(`ffyt_otp_hmac_v2:${params.tgToken}`).digest();
+  const salt = '0123456789abcdef0123456789abcdef';
+  const otpHash = crypto.createHash('sha256').update(`${salt}:${params.otp}`).digest('hex');
+  const body = Buffer.from(
+    JSON.stringify({
+      id: params.id,
+      uid: params.uid,
+      origin: params.origin,
+      salt,
+      otpHash,
+      exp: params.exp,
+    }),
+    'utf8'
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(`v2.${body}`).digest('base64url');
+  return `v2.${body}.${sig}`;
+}
+
+test('verifyAdminTelegramOtp verifies stateless v2 signed challenge tokens across serverless instances', () => {
+  const prevToken = process.env.TELEGRAM_BOT_TOKEN;
+  const prevSession = process.env.SESSION_SECRET;
+  const prevOrigin = process.env.ALLOWED_ADMIN_ORIGIN;
+  const testBotToken = '999888777:serverless_test_bot_token_12345';
+  try {
+    delete process.env.SESSION_SECRET;
+    process.env.TELEGRAM_BOT_TOKEN = testBotToken;
+    process.env.ALLOWED_ADMIN_ORIGIN = 'https://ffyt-bd.vercel.app';
+
+    const validToken = buildSignedV2Challenge({
+      tgToken: testBotToken,
+      id: 'stateless-id-1',
+      uid: 'owner-uid-1',
+      origin: 'https://ffyt-bd.vercel.app',
+      otp: '482910',
+      exp: Date.now() + 50_000,
+    });
+
+    // Wrong UID rejected
+    const wrongUid = verifyAdminTelegramOtp({
+      uid: 'other-uid',
+      email: 'owner@gmail.com',
+      challengeId: validToken,
+      otp: '482910',
+      requestOrigin: 'https://ffyt-bd.vercel.app',
+    });
+    assert.equal(wrongUid.verified, false);
+    assert.equal(wrongUid.errorCode, 'CHALLENGE_EXPIRED');
+
+    // Origin mismatch rejected
+    const wrongOrigin = verifyAdminTelegramOtp({
+      uid: 'owner-uid-1',
+      email: 'owner@gmail.com',
+      challengeId: validToken,
+      otp: '482910',
+      requestOrigin: 'https://ffytshop.app',
+    });
+    assert.equal(wrongOrigin.verified, false);
+    assert.equal(wrongOrigin.errorCode, 'ORIGIN_LOCKED');
+
+    // Tampered signature rejected
+    const tampered = verifyAdminTelegramOtp({
+      uid: 'owner-uid-1',
+      email: 'owner@gmail.com',
+      challengeId: `${validToken}z`,
+      otp: '482910',
+      requestOrigin: 'https://ffyt-bd.vercel.app',
+    });
+    assert.equal(tampered.verified, false);
+    assert.equal(tampered.errorCode, 'CHALLENGE_EXPIRED');
+
+    // Wrong OTP decrements remaining attempts
+    const wrongOtp = verifyAdminTelegramOtp({
+      uid: 'owner-uid-1',
+      email: 'owner@gmail.com',
+      challengeId: validToken,
+      otp: '000000',
+      requestOrigin: 'https://ffyt-bd.vercel.app',
+    });
+    assert.equal(wrongOtp.verified, false);
+    assert.equal(wrongOtp.errorCode, 'INVALID_OTP');
+    assert.equal(wrongOtp.attemptsLeft, 4);
+
+    // Valid OTP succeeds without any in-memory entry
+    const ok = verifyAdminTelegramOtp({
+      uid: 'owner-uid-1',
+      email: 'owner@gmail.com',
+      challengeId: validToken,
+      otp: '482910',
+      requestOrigin: 'https://ffyt-bd.vercel.app',
+    });
+    assert.equal(ok.verified, true);
+    assert.equal(typeof ok.otpSessionToken, 'string');
+    assert.equal(verifyAdminOtpSessionToken(ok.otpSessionToken!, 'owner-uid-1', 'https://ffyt-bd.vercel.app'), true);
+
+    // Replaying same token fails
+    const replay = verifyAdminTelegramOtp({
+      uid: 'owner-uid-1',
+      email: 'owner@gmail.com',
+      challengeId: validToken,
+      otp: '482910',
+      requestOrigin: 'https://ffyt-bd.vercel.app',
+    });
+    assert.equal(replay.verified, false);
+    assert.equal(replay.errorCode, 'CHALLENGE_EXPIRED');
+
+    // Expired token rejected
+    const expiredToken = buildSignedV2Challenge({
+      tgToken: testBotToken,
+      id: 'stateless-id-expired',
+      uid: 'owner-uid-1',
+      origin: 'https://ffyt-bd.vercel.app',
+      otp: '112233',
+      exp: Date.now() - 1000,
+    });
+    const expired = verifyAdminTelegramOtp({
+      uid: 'owner-uid-1',
+      email: 'owner@gmail.com',
+      challengeId: expiredToken,
+      otp: '112233',
+      requestOrigin: 'https://ffyt-bd.vercel.app',
+    });
+    assert.equal(expired.verified, false);
+    assert.equal(expired.errorCode, 'CHALLENGE_EXPIRED');
+  } finally {
+    if (prevToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
+    else process.env.TELEGRAM_BOT_TOKEN = prevToken;
+    if (prevSession === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = prevSession;
+    if (prevOrigin === undefined) delete process.env.ALLOWED_ADMIN_ORIGIN;
+    else process.env.ALLOWED_ADMIN_ORIGIN = prevOrigin;
+  }
+});
+

@@ -35,7 +35,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ initialTab = 'terms', onBa
           { id: 'terms', label: 'Terms & Conditions', icon: FileText },
           { id: 'privacy', label: 'Privacy Policy', icon: Lock },
           { id: 'refund', label: 'Refund Policy', icon: RefreshCcw },
-          { id: 'about', label: 'About 2XESHOP', icon: ShieldCheck },
+          { id: 'about', label: 'About FF YT SHOP', icon: ShieldCheck },
           ...publishedPages.map((p) => ({
             id: p.slug,
             label: language === 'bn' && p.titleBn ? p.titleBn : p.title,
@@ -67,13 +67,13 @@ export const LegalPage: React.FC<LegalPageProps> = ({ initialTab = 'terms', onBa
             <h2 className="text-xl sm:text-2xl font-black text-slate-900">Terms & Conditions</h2>
             <p className="text-slate-500 text-xs">Last updated: November 2026</p>
             <h3 className="text-sm font-bold text-slate-900 pt-2">1. Acceptance of Terms</h3>
-            <p>By accessing and purchasing from 2XESHOP, you acknowledge and agree to comply with all applicable terms, conditions, and payment procedures outlined herein.</p>
+            <p>By accessing and purchasing from FF YT SHOP, you acknowledge and agree to comply with all applicable terms, conditions, and payment procedures outlined herein.</p>
             <h3 className="text-sm font-bold text-slate-900 pt-2">2. License Key & Device Binding</h3>
             <p>Customers are responsible for selecting the correct platform (Non-Root, Root, iOS, or PC) before purchasing. Once a pre-stocked license key is issued and delivered to your account, it is bound exclusively to your device HWID and cannot be resold or transferred without admin reset approval.</p>
             <h3 className="text-sm font-bold text-slate-900 pt-2">3. Mobile & Hosted Payment Procedures</h3>
             <p>All transfers via bKash, Nagad, Direct UPI, or Hosted Gateway Checkout must include a valid, genuine Transaction ID (TrxID / UTR) or verified PayHub Order ID corresponding to the exact order amount. Submitting fraudulent or duplicate Transaction IDs will result in immediate permanent account termination.</p>
             <h3 className="text-sm font-bold text-slate-900 pt-2">4. Zero Account Password Policy</h3>
-            <p>2XESHOP strictly operates on automated license key delivery and verified setup downloads. Under no circumstances will 2XESHOP representatives request your game password, Facebook credentials, or mobile wallet PIN.</p>
+            <p>FF YT SHOP strictly operates on automated license key delivery and verified setup downloads. Under no circumstances will FF YT SHOP representatives request your game password, Facebook credentials, or mobile wallet PIN.</p>
           </div>
         )}
 
@@ -104,16 +104,16 @@ export const LegalPage: React.FC<LegalPageProps> = ({ initialTab = 'terms', onBa
               <li>A verified technical issue prevented key delivery after wallet deduction.</li>
             </ul>
             <h3 className="text-sm font-bold text-slate-900 pt-2">3. Refund Processing Times</h3>
-            <p>Eligible refunds are credited to your 2XESHOP wallet balance immediately (0% fee), or returned to your original bKash/Nagad number within 12–24 business hours.</p>
+            <p>Eligible refunds are credited to your FF YT SHOP wallet balance immediately (0% fee), or returned to your original bKash/Nagad number within 12–24 business hours.</p>
           </div>
         )}
 
         {activeTab === 'about' && (
           <div className="space-y-4">
-            <h2 className="text-xl sm:text-2xl font-black text-slate-900">About 2XESHOP</h2>
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900">About FF YT SHOP</h2>
             <p className="text-blue-600 text-xs font-semibold">Premier Free Fire Panel Marketplace & Digital Store</p>
-            <p>2XESHOP is built specifically for players seeking verified Free Fire Non-Root, Root, iOS, and PC panels alongside tested APK installers and instant license key fulfillment.</p>
-            <p>With real-time pre-stocked key inventory, atomic 2XESHOP Wallet checkout, and bKash, Nagad, and UPI support, every verified purchase delivers your license key and Download Hub links automatically.</p>
+            <p>FF YT SHOP is built specifically for players seeking verified Free Fire Non-Root, Root, iOS, and PC panels alongside tested APK installers and instant license key fulfillment.</p>
+            <p>With real-time pre-stocked key inventory, atomic FF YT SHOP Wallet checkout, and bKash, Nagad, and UPI support, every verified purchase delivers your license key and Download Hub links automatically.</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4">
               <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 text-center">
                 <div className="font-mono-num text-2xl font-black text-blue-700">Instant</div>

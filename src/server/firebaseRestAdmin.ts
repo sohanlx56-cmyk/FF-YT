@@ -35,33 +35,39 @@ const appletCfg = loadAppletFirebaseConfig();
 let certCache: CertCache | null = null;
 const GOOGLE_CERTS_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
-const MANAGED_FALLBACK_DB_ID = 'ai-studio-2xeshop-cb094c80-be6a-4c88-9fe8-2e7dee43e4fd';
+const FF_YT_PROJECT_ID = 'ff-yt-d61b7';
+const FF_YT_DEFAULT_DB_ID = '(default)';
 
-function normalizeFirestoreDatabaseId(raw?: string): string {
+const envProjectId = (process.env.VITE_FIREBASE_PROJECT_ID || '').trim();
+const hasMatchingEnv = envProjectId === FF_YT_PROJECT_ID;
+const hasOldProjectEnv = Boolean(envProjectId && envProjectId !== FF_YT_PROJECT_ID);
+
+function normalizeFirestoreDatabaseId(raw: string | undefined, fallback: string): string {
   const val = (raw || '').trim();
-  if (!val) return MANAGED_FALLBACK_DB_ID;
+  if (!val) return fallback;
   if (
     /^https?:\/\//i.test(val) ||
     val.includes('/') ||
     val.includes('firebaseio.com') ||
     val.includes('firebasedatabase.app')
   ) {
-    return MANAGED_FALLBACK_DB_ID;
+    return fallback;
   }
   return val;
 }
 
-const DEFAULT_PROJECT_ID = appletCfg.projectId || 'gen-lang-client-0618973245';
+const DEFAULT_PROJECT_ID = FF_YT_PROJECT_ID;
 const DEFAULT_DATABASE_ID = normalizeFirestoreDatabaseId(
-  appletCfg.firestoreDatabaseId || process.env.FIRESTORE_DATABASE_ID
+  process.env.VITE_FIREBASE_DATABASE_ID || process.env.FIRESTORE_DATABASE_ID,
+  FF_YT_DEFAULT_DB_ID
 );
 const ADMIN_EMAIL = 'sohan647644@gmail.com';
 
 export function getActiveFirebaseServerInfo() {
   return {
     projectId: DEFAULT_PROJECT_ID,
-    usingCustomFirebaseEnv: false,
-    firebaseEnvPartialMismatch: false,
+    usingCustomFirebaseEnv: hasMatchingEnv,
+    firebaseEnvPartialMismatch: hasOldProjectEnv,
   };
 }
 

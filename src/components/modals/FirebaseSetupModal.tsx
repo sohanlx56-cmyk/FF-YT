@@ -123,7 +123,7 @@ VITE_FIREBASE_DATABASE_ID="${firebaseConfig.firestoreDatabaseId || '(default)'}"
               <span>Firebase Console Verification Checklist</span>
             </h4>
             <div className="space-y-1.5 text-[11px] text-slate-300">
-              <p>1. <strong>Authorized Domains</strong>: Go to Firebase Console &gt; <em>Authentication &gt; Settings &gt; Authorized Domains</em> and add your Netlify domains (e.g. <code>2xepanel.netlify.app</code>, <code>2xe-panel-shop.netlify.app</code>).</p>
+              <p>1. <strong>Authorized Domains</strong>: Open Firebase Console for project <strong><code>{firebaseConfig.projectId}</code></strong> &gt; <em>Authentication &gt; Settings &gt; Authorized domains</em> and add your live domain (for example <code>shop-woad-one.vercel.app</code>, without <code>https://</code>).</p>
               <p>2. <strong>Enable Google Sign-In</strong>: Go to Firebase Console &gt; <em>Authentication &gt; Sign-in method &gt; Google</em> &gt; Enable &gt; Set support email to <code>sohan647644@gmail.com</code>.</p>
               <p>3. <strong>Enable Email/Password</strong>: Go to <em>Sign-in method &gt; Email/Password</em> &gt; Enable.</p>
               <p>4. <strong>Security Rules</strong>: Deploy <code>firestore.rules</code> and <code>storage.rules</code> provided in your project root.</p>
@@ -134,7 +134,7 @@ VITE_FIREBASE_DATABASE_ID="${firebaseConfig.firestoreDatabaseId || '(default)'}"
           <div className="space-y-2 pt-2 border-t border-slate-800">
             <div className="flex items-center justify-between">
               <h4 className="font-bold text-white text-xs">
-                Official Production Config (.env / Netlify):
+                Active Production Config (Project: {firebaseConfig.projectId}):
               </h4>
               <button
                 onClick={handleCopyEnv}

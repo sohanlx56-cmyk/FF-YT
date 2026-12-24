@@ -11,11 +11,11 @@ describe('2XESHOP Authentication & Speed Optimization Logic', () => {
       return val.trim();
     };
 
-    const fallbackKey = 'AIzaSyDX4cxKIkpblL9Ysy1XEW_OzfJg62oFi8';
+    const fallbackKey = 'AIzaSyDAw7qOSu_GqidkMErfNvDGyRs4SeNgXvU';
     
     // Test bad cases from .env.example
     assert.equal(sanitizeConfigValue('YOUR_FIREBASE_API_KEY', fallbackKey), fallbackKey);
-    assert.equal(sanitizeConfigValue('your-app.firebaseapp.com', 'xeshop-622db.firebaseapp.com'), 'xeshop-622db.firebaseapp.com');
+    assert.equal(sanitizeConfigValue('your-app.firebaseapp.com', 'ff-yt-d61b7.firebaseapp.com'), 'ff-yt-d61b7.firebaseapp.com');
     assert.equal(sanitizeConfigValue('', fallbackKey), fallbackKey);
     assert.equal(sanitizeConfigValue(undefined, fallbackKey), fallbackKey);
 

@@ -41,7 +41,7 @@ export const HowToOrderSection: React.FC = () => {
             EASY 3-STEP PROCESS
           </span>
           <h2 className="text-2xl sm:text-4xl font-black text-white mt-3">
-            {language === 'bn' ? 'কীভাবে অর্ডার করবেন?' : 'How To Order on 2XESHOP'}
+            {language === 'bn' ? 'কীভাবে অর্ডার করবেন?' : 'How To Order on FF YT SHOP'}
           </h2>
           <p className="text-xs sm:text-sm text-slate-400 mt-2">
             {language === 'bn' 

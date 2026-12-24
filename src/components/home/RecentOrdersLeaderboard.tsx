@@ -2,7 +2,7 @@ import React from 'react';
 import { CheckCircle2, Clock } from 'lucide-react';
 import { useOrder } from '../../context/OrderContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { DEFAULT_LIVE_FEED } from '../../data/storeDefaults';
+import { DEFAULT_LIVE_FEED } from '../../config/storeCatalog';
 
 interface RecentOrderRow {
   id: string;

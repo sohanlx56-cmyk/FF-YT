@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Game, GameCategory } from '../../types';
-import { GAMES } from '../../data/storeDefaults';
+import { GAMES } from '../../config/storeCatalog';
 import { useAdmin } from '../../context/AdminContext';
 import {
   Search,

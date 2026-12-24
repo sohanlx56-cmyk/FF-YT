@@ -148,25 +148,25 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
   return (
     <div className="min-h-[85vh] flex items-center justify-center px-4 py-10 relative">
       {/* Subtle bright studio washes */}
-      <div className="absolute top-12 left-1/2 -translate-x-1/2 w-[520px] h-[320px] bg-blue-100/70 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-10 right-10 w-80 h-80 bg-emerald-100/50 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-12 left-1/2 -translate-x-1/2 w-[520px] h-[320px] bg-rose-100/75 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-10 right-10 w-80 h-80 bg-amber-100/50 rounded-full blur-3xl pointer-events-none" />
 
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 relative z-10 shadow-[0_20px_50px_rgba(15,23,42,0.08)] overflow-hidden animate-gaming-enter">
-        {/* Top Royal-Blue Accent Bar */}
-        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-600 via-sky-500 to-emerald-500" />
+      <div className="w-full max-w-md bg-white border border-rose-200/85 rounded-3xl p-6 sm:p-8 relative z-10 shadow-[0_20px_50px_rgba(220,38,38,0.10)] overflow-hidden animate-gaming-enter">
+        {/* Top Crimson-Gold Accent Bar */}
+        <div className="absolute top-0 left-0 right-0 h-1 glow-top-bar" />
 
         {/* Brand Header */}
         <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center w-13 h-13 rounded-2xl bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-md shadow-blue-600/20 mb-3 overflow-hidden">
+          <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-[#090A0F] ring-2 ring-red-500/75 text-white shadow-[0_8px_22px_-4px_rgba(220,38,38,0.45)] mb-3 overflow-hidden">
             {siteSettings.logoUrl ? (
-              <img src={siteSettings.logoUrl} alt="Logo" className="w-full h-full object-cover" />
+              <img src={siteSettings.logoUrl} alt="Logo" className="w-full h-full object-cover scale-[1.06]" />
             ) : (
               <Gamepad2 className="w-6 h-6" />
             )}
           </div>
           <h1 className="font-display text-2xl font-black text-slate-900 tracking-tight">
             {brandPrefix}
-            <span className="text-blue-600">{brandHighlight}</span>
+            <span className="text-red-600">{brandHighlight}</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">{authSubtitle}</p>
 
@@ -186,7 +186,7 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
             }}
             className={`py-2.5 text-xs font-extrabold uppercase tracking-wide rounded-lg transition-all cursor-pointer ${
               activeTab === 'login'
-                ? 'bg-white text-blue-700 shadow-xs border border-slate-200/80'
+                ? 'bg-white text-red-700 shadow-xs border border-rose-200/80'
                 : 'text-slate-500 hover:text-slate-800'
             }`}
           >
@@ -200,7 +200,7 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
             }}
             className={`py-2.5 text-xs font-extrabold uppercase tracking-wide rounded-lg transition-all cursor-pointer ${
               activeTab === 'register'
-                ? 'bg-white text-blue-700 shadow-xs border border-slate-200/80'
+                ? 'bg-white text-red-700 shadow-xs border border-rose-200/80'
                 : 'text-slate-500 hover:text-slate-800'
             }`}
           >
@@ -262,7 +262,7 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
               <button
                 type="button"
                 onClick={() => setLoginMethod('email')}
-                className={`font-bold transition-colors cursor-pointer ${loginMethod === 'email' ? 'text-blue-600' : 'hover:text-slate-900'}`}
+                className={`font-bold transition-colors cursor-pointer ${loginMethod === 'email' ? 'text-red-600' : 'hover:text-slate-900'}`}
               >
                 Email
               </button>
@@ -270,7 +270,7 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
               <button
                 type="button"
                 onClick={() => setLoginMethod('phone')}
-                className={`font-bold transition-colors cursor-pointer ${loginMethod === 'phone' ? 'text-blue-600' : 'hover:text-slate-900'}`}
+                className={`font-bold transition-colors cursor-pointer ${loginMethod === 'phone' ? 'text-red-600' : 'hover:text-slate-900'}`}
               >
                 Phone
               </button>
@@ -333,7 +333,7 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm tracking-wide shadow-md shadow-blue-600/20 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60"
+              className="w-full py-3.5 rounded-xl glow-btn-crimson text-white font-bold text-sm tracking-wide active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60"
             >
               {isLoading ? 'Signing in...' : 'Login'}
             </button>
@@ -346,7 +346,7 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
                   setActiveTab('register');
                   setErrorMessage('');
                 }}
-                className="font-bold text-blue-600 hover:underline cursor-pointer"
+                className="font-bold text-red-600 hover:underline cursor-pointer"
               >
                 Register Now
               </button>
@@ -448,7 +448,7 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm tracking-wide shadow-md shadow-blue-600/20 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60 mt-2"
+              className="w-full py-3.5 rounded-xl glow-btn-crimson text-white font-bold text-sm tracking-wide active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60 mt-2"
             >
               {isLoading ? 'Creating Account...' : 'Create Account'}
             </button>
@@ -461,7 +461,7 @@ export const CustomerAuthPortal: React.FC<CustomerAuthPortalProps> = ({
                   setActiveTab('login');
                   setErrorMessage('');
                 }}
-                className="font-bold text-blue-600 hover:underline cursor-pointer"
+                className="font-bold text-red-600 hover:underline cursor-pointer"
               >
                 Login
               </button>

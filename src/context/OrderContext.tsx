@@ -11,7 +11,7 @@ import {
   LiveChatMessage,
   Game
 } from '../types';
-import { DEFAULT_LIVE_FEED } from '../data/storeDefaults';
+import { DEFAULT_LIVE_FEED } from '../config/storeCatalog';
 import { useAuth } from './AuthContext';
 import { auth, db, firebaseConfig, isFirebaseConfigured, logAnalyticsCustomEvent, fetchCollectionFresh, fetchDocFresh } from '../config/firebase';
 import { doc, setDoc, collection, onSnapshot, query, where, orderBy, limit, runTransaction } from 'firebase/firestore';
@@ -44,15 +44,30 @@ export interface Toast {
   createdAt?: number;
 }
 
-const stripUndefined = <T extends Record<string, any>>(obj: T): T => {
+const stripUndefinedValue = (val: any): any => {
+  if (val === undefined) return undefined;
+  if (val === null || typeof val !== 'object') return val;
+  if (Array.isArray(val)) {
+    return val
+      .filter((item) => item !== undefined)
+      .map((item) => stripUndefinedValue(item));
+  }
+  const proto = Object.getPrototypeOf(val);
+  if (proto !== Object.prototype && proto !== null) {
+    return val;
+  }
   const clean: Record<string, any> = {};
-  Object.keys(obj).forEach((key) => {
-    const val = obj[key];
-    if (val !== undefined) {
-      clean[key] = val;
+  Object.keys(val).forEach((k) => {
+    const cleaned = stripUndefinedValue(val[k]);
+    if (cleaned !== undefined) {
+      clean[k] = cleaned;
     }
   });
-  return clean as T;
+  return clean;
+};
+
+const stripUndefined = <T extends Record<string, any>>(obj: T): T => {
+  return stripUndefinedValue(obj) as T;
 };
 
 // Strictly await real Firestore server write confirmation (never fake success on timeout)

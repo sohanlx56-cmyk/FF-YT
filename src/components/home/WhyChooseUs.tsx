@@ -45,7 +45,7 @@ export const WhyChooseUs: React.FC = () => {
             OUR PROMISE
           </span>
           <h2 className="text-2xl sm:text-4xl font-black text-white mt-3">
-            {language === 'bn' ? 'কেন 2XESHOP বেছে নেবেন?' : 'Why Choose 2XESHOP?'}
+            {language === 'bn' ? 'কেন FF YT SHOP বেছে নেবেন?' : 'Why Choose FF YT SHOP?'}
           </h2>
         </div>
 

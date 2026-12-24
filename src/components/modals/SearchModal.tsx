@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { GAMES } from '../../data/storeDefaults';
+import { GAMES } from '../../config/storeCatalog';
 import { useAdmin } from '../../context/AdminContext';
 import { Search, X, Flame, Heart, Package } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';

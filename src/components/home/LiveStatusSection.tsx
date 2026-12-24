@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ShieldCheck, AlertTriangle, Wrench, Radio, ArrowRight, Key } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { GAMES } from '../../data/storeDefaults';
+import { GAMES } from '../../config/storeCatalog';
 import { PanelStatusType } from '../../types';
 import { SafeImage } from '../common/SafeImage';
 import { getProductStockSummary } from '../../utils/marketplaceHelpers';

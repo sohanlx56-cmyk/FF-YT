@@ -8,6 +8,7 @@ import {
   renderSupplierTemplate,
   isValidSupplierEnvVarName,
   redactSecretFromText,
+  parseSupplierApiSnippet,
 } from './supplierApiHelpers';
 
 test('validateSupplierUrl allows valid HTTPS supplier endpoints', () => {
@@ -113,4 +114,43 @@ test('redactSecretFromText strips secret tokens from logs', () => {
   const cleaned = redactSecretFromText(`Upstream error using ${secret} failed`, secret);
   assert.equal(cleaned.includes(secret), false);
   assert.equal(cleaned.includes('[REDACTED]'), true);
+});
+
+test('parseSupplierApiSnippet parses LicenceDashboard-style cURL form snippet', () => {
+  const snippet = `curl -X POST -H "X-API-Token: demo_test_token_123456" \\
+    -d "product_id=128397&quantity=1" \\
+    https://licencedashboard.store/api/v1/generate_key.php`;
+  const parsed = parseSupplierApiSnippet(snippet);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.orderEndpoint, 'https://licencedashboard.store/api/v1/generate_key.php');
+  assert.equal(parsed.httpMethod, 'POST');
+  assert.equal(parsed.contentType, 'form');
+  assert.equal(parsed.authType, 'header');
+  assert.equal(parsed.authKeyName, 'X-API-Token');
+  assert.equal(parsed.apiKey, 'demo_test_token_123456');
+  assert.equal(parsed.productId, '128397');
+  assert.equal(parsed.quantity, 1);
+  assert.equal(parsed.requestBodyTemplate, 'product_id={product_code}&quantity={quantity}');
+});
+
+test('parseSupplierApiSnippet parses JSON cURL snippet with Bearer token', () => {
+  const snippet = `curl -X POST -H "Authorization: Bearer tok_demo_abc123" -d '{"product_id":"9988","quantity":2}' https://api.example.com/v1/order`;
+  const parsed = parseSupplierApiSnippet(snippet);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.contentType, 'json');
+  assert.equal(parsed.authType, 'bearer');
+  assert.equal(parsed.authKeyName, 'Authorization');
+  assert.equal(parsed.apiKey, 'tok_demo_abc123');
+  assert.equal(parsed.productId, '9988');
+  assert.equal(parsed.quantity, 2);
+  assert.equal(parsed.requestBodyTemplate, '{"product_id":"{product_code}","quantity":{quantity}}');
+});
+
+test('parseSupplierApiSnippet handles plain product ID and blocks HTTP URLs', () => {
+  const idOnly = parseSupplierApiSnippet('128397');
+  assert.equal(idOnly.ok, true);
+  assert.equal(idOnly.productId, '128397');
+
+  const blocked = parseSupplierApiSnippet('curl -X POST -d "product_id=123" http://insecure.example.com/api');
+  assert.equal(blocked.ok, false);
 });

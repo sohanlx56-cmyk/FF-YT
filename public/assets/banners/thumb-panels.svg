@@ -42,7 +42,7 @@
   <!-- Brand & Offer Copy (safe margin from left slider arrow) -->
   <g transform="translate(112, 130)">
     <rect x="0" y="0" width="380" height="46" rx="23" fill="#450a18" stroke="#f43f5e" stroke-width="2.5"/>
-    <text x="190" y="30" text-anchor="middle" fill="#fda4af" font-family="system-ui, sans-serif" font-size="20" font-weight="900" letter-spacing="2">2XESHOP OFFICIAL STORE</text>
+    <text x="190" y="30" text-anchor="middle" fill="#fda4af" font-family="system-ui, sans-serif" font-size="20" font-weight="900" letter-spacing="2">FF YT SHOP OFFICIAL</text>
   </g>
 
   <text x="112" y="290" fill="#ffffff" font-family="system-ui, sans-serif" font-size="82" font-weight="900" letter-spacing="2">PREMIUM VIP</text>

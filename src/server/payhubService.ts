@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {
   PAYHUB_CREATE_ORDER_URL,
@@ -21,7 +22,9 @@ import {
   hasServiceAccountConfigured
 } from './firebaseRestAdmin';
 
-const LEDGER_DIR = path.resolve(process.cwd(), 'data');
+const LEDGER_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'ffyt-payhub-data')
+  : path.resolve(process.cwd(), 'data');
 const LEDGER_FILE = path.join(LEDGER_DIR, 'payhub-ledger.json');
 
 // Per-order mutex map so concurrent redirect / verification calls cannot double-credit

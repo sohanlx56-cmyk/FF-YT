@@ -3,7 +3,7 @@ import { Clock, ArrowRight, Gift, Crown, Zap, ShieldCheck, Key } from 'lucide-re
 import { useLanguage } from '../../context/LanguageContext';
 import { useAdmin } from '../../context/AdminContext';
 import { useAuth } from '../../context/AuthContext';
-import { GAMES } from '../../data/storeDefaults';
+import { GAMES } from '../../config/storeCatalog';
 import { getProductStockSummary } from '../../utils/marketplaceHelpers';
 import { Game } from '../../types';
 

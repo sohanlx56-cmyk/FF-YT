@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { Game, TopUpPackage, PaymentMethodType, Order, CouponItem } from '../../types';
-import { PAYMENT_METHODS } from '../../data/storeDefaults';
+import { PAYMENT_METHODS } from '../../config/storeCatalog';
 import {
   X,
   Copy,

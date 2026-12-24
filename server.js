@@ -1,9 +1,12 @@
 // server.ts
 import "dotenv/config";
-import express from "express";
+import express2 from "express";
 import path3 from "path";
 import { fileURLToPath } from "url";
 import { createServer as createViteServer } from "vite";
+
+// src/server/createApiApp.ts
+import express from "express";
 
 // src/utils/payhub.ts
 var PAYHUB_BASE_URL = "https://bkashnagad.site";
@@ -192,25 +195,30 @@ function loadAppletFirebaseConfig() {
 var appletCfg = loadAppletFirebaseConfig();
 var certCache = null;
 var GOOGLE_CERTS_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
-var MANAGED_FALLBACK_DB_ID = "ai-studio-2xeshop-cb094c80-be6a-4c88-9fe8-2e7dee43e4fd";
-function normalizeFirestoreDatabaseId(raw) {
+var FF_YT_PROJECT_ID = "ff-yt-d61b7";
+var FF_YT_DEFAULT_DB_ID = "(default)";
+var envProjectId = (process.env.VITE_FIREBASE_PROJECT_ID || "").trim();
+var hasMatchingEnv = envProjectId === FF_YT_PROJECT_ID;
+var hasOldProjectEnv = Boolean(envProjectId && envProjectId !== FF_YT_PROJECT_ID);
+function normalizeFirestoreDatabaseId(raw, fallback) {
   const val = (raw || "").trim();
-  if (!val) return MANAGED_FALLBACK_DB_ID;
+  if (!val) return fallback;
   if (/^https?:\/\//i.test(val) || val.includes("/") || val.includes("firebaseio.com") || val.includes("firebasedatabase.app")) {
-    return MANAGED_FALLBACK_DB_ID;
+    return fallback;
   }
   return val;
 }
-var DEFAULT_PROJECT_ID = appletCfg.projectId || "gen-lang-client-0618973245";
+var DEFAULT_PROJECT_ID = FF_YT_PROJECT_ID;
 var DEFAULT_DATABASE_ID = normalizeFirestoreDatabaseId(
-  appletCfg.firestoreDatabaseId || process.env.FIRESTORE_DATABASE_ID
+  process.env.VITE_FIREBASE_DATABASE_ID || process.env.FIRESTORE_DATABASE_ID,
+  FF_YT_DEFAULT_DB_ID
 );
 var ADMIN_EMAIL = "sohan647644@gmail.com";
 function getActiveFirebaseServerInfo() {
   return {
     projectId: DEFAULT_PROJECT_ID,
-    usingCustomFirebaseEnv: false,
-    firebaseEnvPartialMismatch: false
+    usingCustomFirebaseEnv: hasMatchingEnv,
+    firebaseEnvPartialMismatch: hasOldProjectEnv
   };
 }
 function base64UrlToBuffer(segment) {
@@ -1161,8 +1169,9 @@ async function generateAdminAssistantReply(params) {
 
 // src/server/payhubService.ts
 import fs2 from "node:fs";
+import os from "node:os";
 import path2 from "node:path";
-var LEDGER_DIR = path2.resolve(process.cwd(), "data");
+var LEDGER_DIR = process.env.VERCEL ? path2.join(os.tmpdir(), "ffyt-payhub-data") : path2.resolve(process.cwd(), "data");
 var LEDGER_FILE = path2.join(LEDGER_DIR, "payhub-ledger.json");
 var orderLocks = /* @__PURE__ */ new Map();
 async function withOrderLock(orderId, task) {
@@ -2305,7 +2314,40 @@ function getSigningSecret() {
   if (envSecret.length >= 16) {
     return crypto2.createHash("sha256").update(envSecret).digest();
   }
+  const tgToken = (process.env.TELEGRAM_BOT_TOKEN || "").trim();
+  if (tgToken.length > 10) {
+    return crypto2.createHash("sha256").update(`ffyt_otp_hmac_v2:${tgToken}`).digest();
+  }
   return EPHEMERAL_SESSION_SECRET;
+}
+var usedStatelessChallengeIds = /* @__PURE__ */ new Map();
+var statelessAttemptCounts = /* @__PURE__ */ new Map();
+function signChallengePayload(payload) {
+  const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = crypto2.createHmac("sha256", getSigningSecret()).update(`v2.${body}`).digest("base64url");
+  return `v2.${body}.${sig}`;
+}
+function parseSignedChallengeToken(token) {
+  if (!token || !token.startsWith("v2.")) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [, body, sig] = parts;
+  if (!body || !sig) return null;
+  const expectedSig = crypto2.createHmac("sha256", getSigningSecret()).update(`v2.${body}`).digest("base64url");
+  const sigBuf = Buffer.from(sig, "utf8");
+  const expBuf = Buffer.from(expectedSig, "utf8");
+  if (sigBuf.length !== expBuf.length || !crypto2.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    if (!parsed || typeof parsed.id !== "string" || typeof parsed.uid !== "string" || typeof parsed.origin !== "string" || typeof parsed.salt !== "string" || typeof parsed.otpHash !== "string" || typeof parsed.exp !== "number") {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 function hashOtp(salt, otp) {
   return crypto2.createHash("sha256").update(`${salt}:${otp}`).digest("hex");
@@ -2329,6 +2371,12 @@ function cleanupExpired(now = Date.now()) {
     }
   }
   globalSendTimestamps = globalSendTimestamps.filter((t) => now - t < SEND_WINDOW_MS);
+  for (const [cid, exp] of usedStatelessChallengeIds.entries()) {
+    if (exp <= now) usedStatelessChallengeIds.delete(cid);
+  }
+  if (statelessAttemptCounts.size > 500) {
+    statelessAttemptCounts.clear();
+  }
 }
 var OFFICIAL_AISTUDIO_APP_ORIGINS = [
   "https://ais-dev-lrjti3vudrksfzmstg2ct5-661221241716.asia-northeast1.run.app",
@@ -2435,9 +2483,18 @@ async function sendAdminTelegramOtp(params) {
     if (rec.uid === params.uid) challenges.delete(id);
   }
   const otp = String(crypto2.randomInt(1e5, 1e6));
-  const challengeId = crypto2.randomBytes(16).toString("hex");
+  const rawChallengeId = crypto2.randomBytes(16).toString("hex");
   const salt = crypto2.randomBytes(16).toString("hex");
+  const otpHash = hashOtp(salt, otp);
   const expiresAt = now + ADMIN_OTP_TTL_MS;
+  const challengeId = signChallengePayload({
+    id: rawChallengeId,
+    uid: params.uid,
+    origin: reqOrigin,
+    salt,
+    otpHash,
+    exp: expiresAt
+  });
   const text = [
     "\u{1F510} FF YT SHOP \u2014 Admin Login OTP (1 Min)",
     "",
@@ -2489,7 +2546,7 @@ async function sendAdminTelegramOtp(params) {
     email: params.email,
     origin: reqOrigin,
     salt,
-    otpHash: hashOtp(salt, otp),
+    otpHash,
     expiresAt,
     attemptsLeft: MAX_VERIFY_ATTEMPTS
   });
@@ -2532,8 +2589,72 @@ function verifyAdminTelegramOtp(params) {
       message: "Please enter the exact 6-digit OTP code from your Telegram Bot."
     };
   }
-  const record = challenges.get(challengeId);
-  if (!record || record.uid !== params.uid) {
+  const inMemoryRecord = challenges.get(challengeId);
+  if (inMemoryRecord) {
+    if (inMemoryRecord.uid !== params.uid) {
+      return {
+        ok: false,
+        httpStatus: 400,
+        verified: false,
+        errorCode: "CHALLENGE_EXPIRED",
+        message: "OTP expired or invalid. Please tap Resend OTP for a new 1-minute code."
+      };
+    }
+    if (inMemoryRecord.origin && reqOrigin && inMemoryRecord.origin !== reqOrigin) {
+      challenges.delete(challengeId);
+      return {
+        ok: false,
+        httpStatus: 403,
+        verified: false,
+        errorCode: "ORIGIN_MISMATCH",
+        message: "OTP was requested from a different link. Request a fresh OTP on this website."
+      };
+    }
+    if (inMemoryRecord.expiresAt <= now) {
+      challenges.delete(challengeId);
+      return {
+        ok: false,
+        httpStatus: 400,
+        verified: false,
+        errorCode: "CHALLENGE_EXPIRED",
+        message: "OTP expired (60-second limit). Please tap Resend OTP for a new code."
+      };
+    }
+    const candidateHash2 = hashOtp(inMemoryRecord.salt, otp);
+    if (!timingSafeHexEqual(candidateHash2, inMemoryRecord.otpHash)) {
+      inMemoryRecord.attemptsLeft -= 1;
+      if (inMemoryRecord.attemptsLeft <= 0) {
+        challenges.delete(challengeId);
+        return {
+          ok: false,
+          httpStatus: 403,
+          verified: false,
+          attemptsLeft: 0,
+          errorCode: "TOO_MANY_ATTEMPTS",
+          message: "Too many wrong OTP attempts. Please request a fresh OTP."
+        };
+      }
+      return {
+        ok: false,
+        httpStatus: 400,
+        verified: false,
+        attemptsLeft: inMemoryRecord.attemptsLeft,
+        errorCode: "INVALID_OTP",
+        message: `Wrong OTP code. ${inMemoryRecord.attemptsLeft} attempt(s) remaining.`
+      };
+    }
+    challenges.delete(challengeId);
+    const otpSessionToken2 = issueAdminOtpSessionToken(params.uid, params.email, reqOrigin);
+    return {
+      ok: true,
+      httpStatus: 200,
+      verified: true,
+      otpSessionToken: otpSessionToken2,
+      message: "Telegram OTP verified successfully."
+    };
+  }
+  const signedPayload = parseSignedChallengeToken(challengeId);
+  if (!signedPayload || signedPayload.uid !== params.uid) {
     return {
       ok: false,
       httpStatus: 400,
@@ -2542,8 +2663,16 @@ function verifyAdminTelegramOtp(params) {
       message: "OTP expired or invalid. Please tap Resend OTP for a new 1-minute code."
     };
   }
-  if (record.origin && reqOrigin && record.origin !== reqOrigin) {
-    challenges.delete(challengeId);
+  if (usedStatelessChallengeIds.has(signedPayload.id)) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      verified: false,
+      errorCode: "CHALLENGE_EXPIRED",
+      message: "This OTP code was already used. Please request a fresh 1-minute OTP."
+    };
+  }
+  if (signedPayload.origin && reqOrigin && signedPayload.origin !== reqOrigin) {
     return {
       ok: false,
       httpStatus: 403,
@@ -2552,8 +2681,7 @@ function verifyAdminTelegramOtp(params) {
       message: "OTP was requested from a different link. Request a fresh OTP on this website."
     };
   }
-  if (record.expiresAt <= now) {
-    challenges.delete(challengeId);
+  if (signedPayload.exp <= now) {
     return {
       ok: false,
       httpStatus: 400,
@@ -2562,30 +2690,32 @@ function verifyAdminTelegramOtp(params) {
       message: "OTP expired (60-second limit). Please tap Resend OTP for a new code."
     };
   }
-  const candidateHash = hashOtp(record.salt, otp);
-  if (!timingSafeHexEqual(candidateHash, record.otpHash)) {
-    record.attemptsLeft -= 1;
-    if (record.attemptsLeft <= 0) {
-      challenges.delete(challengeId);
-      return {
-        ok: false,
-        httpStatus: 403,
-        verified: false,
-        attemptsLeft: 0,
-        errorCode: "TOO_MANY_ATTEMPTS",
-        message: "Too many wrong OTP attempts. Please request a fresh OTP."
-      };
-    }
+  const usedAttempts = statelessAttemptCounts.get(signedPayload.id) || 0;
+  if (usedAttempts >= MAX_VERIFY_ATTEMPTS) {
     return {
       ok: false,
-      httpStatus: 400,
+      httpStatus: 403,
       verified: false,
-      attemptsLeft: record.attemptsLeft,
-      errorCode: "INVALID_OTP",
-      message: `Wrong OTP code. ${record.attemptsLeft} attempt(s) remaining.`
+      attemptsLeft: 0,
+      errorCode: "TOO_MANY_ATTEMPTS",
+      message: "Too many wrong OTP attempts. Please request a fresh OTP."
     };
   }
-  challenges.delete(challengeId);
+  const candidateHash = hashOtp(signedPayload.salt, otp);
+  if (!timingSafeHexEqual(candidateHash, signedPayload.otpHash)) {
+    const nextAttempts = usedAttempts + 1;
+    statelessAttemptCounts.set(signedPayload.id, nextAttempts);
+    const left = Math.max(0, MAX_VERIFY_ATTEMPTS - nextAttempts);
+    return {
+      ok: false,
+      httpStatus: left === 0 ? 403 : 400,
+      verified: false,
+      attemptsLeft: left,
+      errorCode: left === 0 ? "TOO_MANY_ATTEMPTS" : "INVALID_OTP",
+      message: left === 0 ? "Too many wrong OTP attempts. Please request a fresh OTP." : `Wrong OTP code. ${left} attempt(s) remaining.`
+    };
+  }
+  usedStatelessChallengeIds.set(signedPayload.id, signedPayload.exp);
   const otpSessionToken = issueAdminOtpSessionToken(params.uid, params.email, reqOrigin);
   return {
     ok: true,
@@ -2815,16 +2945,12 @@ function verifyBongoPayWebhookSignature(rawBody, timestamp, signature) {
   return crypto3.timingSafeEqual(sigBuf, expBuf);
 }
 
-// server.ts
-var __filename = fileURLToPath(import.meta.url);
-var __dirname = path3.dirname(__filename);
-var PORT = Number(process.env.PORT) || 3e3;
-var IS_PROD = process.env.NODE_ENV === "production";
-function resolveRequestOrigin(req) {
+// src/server/createApiApp.ts
+function resolveRequestOrigin(req, fallbackPort = Number(process.env.PORT) || 3e3) {
   const configuredAppUrl = (process.env.APP_URL || "").trim();
   const rawOrigin = req.get("origin");
   const forwardedProto = (req.get("x-forwarded-proto") || req.protocol || "http").split(",")[0].trim();
-  const rawHost = (req.get("x-forwarded-host") || req.get("host") || `localhost:${PORT}`).split(",")[0].trim();
+  const rawHost = (req.get("x-forwarded-host") || req.get("host") || `localhost:${fallbackPort}`).split(",")[0].trim();
   if (rawOrigin) {
     try {
       return new URL(rawOrigin).origin;
@@ -2844,22 +2970,19 @@ function resolveRequestOrigin(req) {
     } catch {
     }
   }
-  return `http://localhost:${PORT}`;
+  return `http://localhost:${fallbackPort}`;
 }
-async function startServer() {
+function createApiApp() {
   const app = express();
   app.set("trust proxy", 1);
   app.use(express.json({ limit: "2mb" }));
   app.use(express.urlencoded({ extended: true }));
-  app.use("/assets", (_req, res, next) => {
-    res.setHeader("Cache-Control", "public, max-age=604800, stale-while-revalidate=86400");
-    next();
-  });
   app.get("/api/health", (_req, res) => {
     const firebaseInfo = getActiveFirebaseServerInfo();
     res.json({
       ok: true,
       service: "ff-yt-shop-server",
+      runtime: process.env.VERCEL ? "vercel-serverless" : "node-express",
       geminiConfigured: isGeminiKeyConfigured(),
       payhubConfigured: isPayhubConfigured(),
       bongopayConfigured: isBongoPayConfigured(),
@@ -3403,6 +3526,23 @@ async function startServer() {
       });
     }
   });
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ ok: false, error: "API endpoint not found." });
+  });
+  return app;
+}
+
+// server.ts
+var __filename = fileURLToPath(import.meta.url);
+var __dirname = path3.dirname(__filename);
+var PORT = Number(process.env.PORT) || 3e3;
+var IS_PROD = process.env.NODE_ENV === "production";
+async function startServer() {
+  const app = createApiApp();
+  app.use("/assets", (_req, res, next) => {
+    res.setHeader("Cache-Control", "public, max-age=604800, stale-while-revalidate=86400");
+    next();
+  });
   if (!IS_PROD) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -3411,16 +3551,16 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path3.resolve(__dirname, "dist");
-    app.use(express.static(distPath));
+    app.use(express2.static(distPath));
     app.get("*", (_req, res) => {
       res.sendFile(path3.join(distPath, "index.html"));
     });
   }
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`[2XESHOP] Server running on http://0.0.0.0:${PORT} (${IS_PROD ? "production" : "development"})`);
+    console.log(`[FF YT SHOP] Server running on http://0.0.0.0:${PORT} (${IS_PROD ? "production" : "development"})`);
   });
 }
 startServer().catch((err) => {
-  console.error("[2XESHOP] Failed to start server:", err);
+  console.error("[FF YT SHOP] Failed to start server:", err);
   process.exit(1);
 });

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, PlayCircle, LayoutGrid, Wallet } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { DEFAULT_SITE_SETTINGS } from '../../data/storeDefaults';
+import { DEFAULT_SITE_SETTINGS } from '../../config/storeCatalog';
 import { VideoGuideModal } from '../modals/VideoGuideModal';
 
 interface HeroSectionProps {

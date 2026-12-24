@@ -11,7 +11,7 @@ export const NoticeBanner: React.FC = () => {
   if (!isVisible || !siteSettings.isNoticeActive) return null;
 
   return (
-    <div className="bg-blue-600 text-white py-1.5 px-3 sm:px-4 relative">
+    <div className="bg-gradient-to-r from-red-700 via-red-600 to-rose-600 text-white py-1.5 px-3 sm:px-4 relative shadow-xs">
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 text-[11px] sm:text-xs">
         <div className="flex items-center gap-2 overflow-hidden min-w-0">
           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/20 text-white font-bold text-[10px] uppercase tracking-wider shrink-0">

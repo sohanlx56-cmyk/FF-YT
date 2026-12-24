@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAdmin } from '../../context/AdminContext';
-import { DEFAULT_SITE_SETTINGS } from '../../data/storeDefaults';
+import { DEFAULT_SITE_SETTINGS } from '../../config/storeCatalog';
 import { CouponItem } from '../../types';
 import {
   Tag,

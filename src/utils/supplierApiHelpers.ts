@@ -275,3 +275,238 @@ export function redactSecretFromText(text: string, secret?: string): string {
   const escaped = secret.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return text.replace(new RegExp(escaped, 'g'), '[REDACTED]');
 }
+
+export interface ParsedSupplierSnippet {
+  ok: boolean;
+  error?: string;
+  suggestedName?: string;
+  orderEndpoint?: string;
+  baseUrl?: string;
+  httpMethod?: 'POST' | 'GET';
+  contentType?: 'json' | 'form';
+  authType?: 'bearer' | 'header' | 'query' | 'body';
+  authKeyName?: string;
+  apiKey?: string;
+  productId?: string;
+  quantity?: number;
+  requestBodyTemplate?: string;
+  responseKeyPath?: string;
+}
+
+/**
+ * Parses a pasted cURL / PHP / Python / Node.js snippet (like licencedashboard.store's
+ * Quick Code Generator) into clean structured supplier API fields + extracted product_id.
+ */
+export function parseSupplierApiSnippet(rawInput?: string): ParsedSupplierSnippet {
+  const text = (rawInput || '').trim();
+  if (!text) {
+    return { ok: false, error: 'Paste your cURL / API code or product ID first.' };
+  }
+
+  // Case 1: User pasted only a plain product ID (e.g. "128397")
+  if (/^[A-Za-z0-9_-]{1,40}$/.test(text)) {
+    return {
+      ok: true,
+      productId: text,
+      quantity: 1,
+    };
+  }
+
+  const normalized = text.replace(/\\\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+
+  // Extract URL (capture http:// too so insecure URLs are explicitly rejected by validateSupplierUrl)
+  const urlMatch = normalized.match(/https?:\/\/[^\s"'`<>\\)]+/i);
+  const rawUrl = urlMatch ? urlMatch[0].replace(/[;,]+$/, '') : undefined;
+  let orderEndpoint: string | undefined;
+  let baseUrl: string | undefined;
+  let suggestedName: string | undefined;
+
+  if (rawUrl) {
+    const check = validateSupplierUrl(rawUrl);
+    if (!check.valid) {
+      return { ok: false, error: check.error };
+    }
+    orderEndpoint = check.normalizedUrl;
+    if (check.hostname) {
+      baseUrl = `https://${check.hostname}`;
+      const label = check.hostname
+        .replace(/^www\./, '')
+        .split('.')[0]
+        .replace(/[-_]+/g, ' ')
+        .trim();
+      if (label) {
+        suggestedName = `${label.charAt(0).toUpperCase()}${label.slice(1)} API`;
+      }
+    }
+  }
+
+  // HTTP method
+  let httpMethod: 'POST' | 'GET' = 'POST';
+  if (/(?:-X|--request)\s+['"]?GET['"]?/i.test(normalized) || /requests\.get\s*\(/i.test(normalized)) {
+    httpMethod = 'GET';
+  } else if (
+    /(?:-X|--request)\s+['"]?POST['"]?/i.test(normalized) ||
+    /(?:-d|--data|--data-raw|--data-urlencode)\b/i.test(normalized) ||
+    /CURLOPT_POSTFIELDS/i.test(normalized)
+  ) {
+    httpMethod = 'POST';
+  }
+
+  // Auth header extraction (supports X-API-Token, X-API-Key, Authorization: Bearer ..., PHP/Python/Node header formats)
+  let authType: 'bearer' | 'header' | 'query' | 'body' = 'header';
+  let authKeyName = 'X-API-Token';
+  let apiKey: string | undefined;
+
+  const bearerMatch = normalized.match(/Authorization\s*[:=]\s*['"]?Bearer\s+([A-Za-z0-9._\-+=]+)/i);
+  if (bearerMatch) {
+    authType = 'bearer';
+    authKeyName = 'Authorization';
+    apiKey = bearerMatch[1].trim();
+  } else {
+    const headerPatterns = [
+      /(?:-H|--header)\s+['"]([A-Za-z0-9_-]*(?:token|key|auth)[A-Za-z0-9_-]*)\s*:\s*([^'"]+)['"]/i,
+      /['"]([A-Za-z0-9_-]*(?:token|key)[A-Za-z0-9_-]*)['"]\s*[:=]>?\s*['"]([^'"]+)['"]/i,
+      /['"]([A-Za-z0-9_-]*(?:token|key)[A-Za-z0-9_-]*)\s*:\s*([^'"]+)['"]/i,
+    ];
+    for (const pattern of headerPatterns) {
+      const m = normalized.match(pattern);
+      if (m && m[1] && m[2]) {
+        const candidateName = m[1].trim();
+        const candidateVal = m[2].trim();
+        if (
+          !/^https?:/i.test(candidateVal) &&
+          !candidateVal.includes('{') &&
+          candidateVal.length >= 6
+        ) {
+          authType = 'header';
+          authKeyName = candidateName;
+          apiKey = candidateVal;
+          break;
+        }
+      }
+    }
+  }
+
+  // Extract body payload (cURL -d / --data / --data-raw / JSON object)
+  let contentType: 'json' | 'form' = 'form';
+  let productId: string | undefined;
+  let quantity = 1;
+  let requestBodyTemplate = 'product_id={product_code}&quantity={quantity}';
+
+  const dataMatch = normalized.match(
+    /(?:-d|--data-raw|--data-urlencode|--data)\s+(?:'([^']*)'|"([^"]*)")/i
+  );
+  const rawBody = dataMatch ? (dataMatch[1] ?? dataMatch[2] ?? '').trim() : '';
+
+  if (rawBody.startsWith('{') && rawBody.endsWith('}')) {
+    contentType = 'json';
+    try {
+      const parsedJson = JSON.parse(rawBody) as Record<string, unknown>;
+      const idField = ['product_id', 'productId', 'product_code', 'product', 'plan_id', 'id'].find(
+        (k) => k in parsedJson
+      );
+      if (idField && parsedJson[idField] !== undefined && parsedJson[idField] !== null) {
+        productId = String(parsedJson[idField]).trim();
+      }
+      if ('quantity' in parsedJson) {
+        const q = Number(parsedJson.quantity);
+        if (Number.isFinite(q) && q >= 1) quantity = Math.floor(q);
+      } else if ('qty' in parsedJson) {
+        const q = Number(parsedJson.qty);
+        if (Number.isFinite(q) && q >= 1) quantity = Math.floor(q);
+      }
+      const templateObj: Record<string, unknown> = { ...parsedJson };
+      if (idField) templateObj[idField] = '{product_code}';
+      if ('quantity' in templateObj) templateObj.quantity = '__QTY_PLACEHOLDER__';
+      if ('qty' in templateObj) templateObj.qty = '__QTY_PLACEHOLDER__';
+      requestBodyTemplate = JSON.stringify(templateObj).replace(
+        '"__QTY_PLACEHOLDER__"',
+        '{quantity}'
+      );
+    } catch {
+      requestBodyTemplate = rawBody;
+    }
+  } else if (rawBody && rawBody.includes('=')) {
+    contentType = 'form';
+    const params = new URLSearchParams(rawBody);
+    const idKey = ['product_id', 'productId', 'product_code', 'product', 'plan_id', 'id'].find((k) =>
+      params.has(k)
+    );
+    if (idKey) {
+      productId = (params.get(idKey) || '').trim();
+    }
+    const qRaw = params.get('quantity') || params.get('qty');
+    if (qRaw && Number.isFinite(Number(qRaw)) && Number(qRaw) >= 1) {
+      quantity = Math.floor(Number(qRaw));
+    }
+    const templateParts: string[] = [];
+    params.forEach((val, key) => {
+      if (key === idKey) {
+        templateParts.push(`${key}={product_code}`);
+      } else if (key === 'quantity' || key === 'qty') {
+        templateParts.push(`${key}={quantity}`);
+      } else {
+        templateParts.push(`${key}=${val}`);
+      }
+    });
+    requestBodyTemplate = templateParts.join('&') || 'product_id={product_code}&quantity={quantity}';
+  } else {
+    // Fallback regex search across PHP / Python / Node.js snippets
+    const idMatch =
+      normalized.match(/product_id['"]?\s*[:=]>?\s*['"]?([A-Za-z0-9_-]+)/i) ||
+      normalized.match(/product_code['"]?\s*[:=]>?\s*['"]?([A-Za-z0-9_-]+)/i);
+    if (idMatch) {
+      productId = idMatch[1].trim();
+    }
+    const qtyMatch = normalized.match(/(?:quantity|qty)['"]?\s*[:=]>?\s*['"]?(\d+)/i);
+    if (qtyMatch) {
+      const q = Number(qtyMatch[1]);
+      if (Number.isFinite(q) && q >= 1) quantity = Math.floor(q);
+    }
+    if (/application\/json|json\s*=/i.test(normalized)) {
+      contentType = 'json';
+      requestBodyTemplate = '{"product_id":"{product_code}","quantity":{quantity}}';
+    }
+  }
+
+  // Also check URL query string for product_id or api_key on GET snippets
+  if (orderEndpoint && !productId) {
+    try {
+      const u = new URL(orderEndpoint);
+      const qPid = u.searchParams.get('product_id') || u.searchParams.get('product_code');
+      if (qPid) productId = qPid.trim();
+      const qKey = u.searchParams.get('api_key') || u.searchParams.get('token');
+      if (qKey && !apiKey) {
+        authType = 'query';
+        authKeyName = u.searchParams.has('api_key') ? 'api_key' : 'token';
+        apiKey = qKey.trim();
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  if (!orderEndpoint && !apiKey && !productId) {
+    return {
+      ok: false,
+      error: 'Could not find an HTTPS URL, API token, or product_id in the pasted text.',
+    };
+  }
+
+  return {
+    ok: true,
+    suggestedName,
+    orderEndpoint,
+    baseUrl,
+    httpMethod,
+    contentType,
+    authType,
+    authKeyName,
+    apiKey,
+    productId,
+    quantity,
+    requestBodyTemplate: httpMethod === 'POST' ? requestBodyTemplate : '',
+    responseKeyPath: 'key',
+  };
+}
+

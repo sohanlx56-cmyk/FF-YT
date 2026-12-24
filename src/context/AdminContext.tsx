@@ -37,7 +37,7 @@ import {
   DEFAULT_PROOFS,
   DEFAULT_AUTOMATION_RULES,
   DEFAULT_CUSTOM_PAGES
-} from '../data/storeDefaults';
+} from '../config/storeCatalog';
 import { useAuth } from './AuthContext';
 import { useOrder } from './OrderContext';
 import { auth, db, firebaseConfig, googleProvider, isFirebaseConfigured, fetchCollectionFresh, fetchDocFresh } from '../config/firebase';
@@ -63,15 +63,30 @@ interface AdminUser {
   role: 'super_admin' | 'moderator';
 }
 
-const stripUndefined = <T extends Record<string, any>>(obj: T): T => {
+const stripUndefinedValue = (val: any): any => {
+  if (val === undefined) return undefined;
+  if (val === null || typeof val !== 'object') return val;
+  if (Array.isArray(val)) {
+    return val
+      .filter((item) => item !== undefined)
+      .map((item) => stripUndefinedValue(item));
+  }
+  const proto = Object.getPrototypeOf(val);
+  if (proto !== Object.prototype && proto !== null) {
+    return val;
+  }
   const clean: Record<string, any> = {};
-  Object.keys(obj).forEach((key) => {
-    const val = obj[key];
-    if (val !== undefined) {
-      clean[key] = val;
+  Object.keys(val).forEach((k) => {
+    const cleaned = stripUndefinedValue(val[k]);
+    if (cleaned !== undefined) {
+      clean[k] = cleaned;
     }
   });
-  return clean as T;
+  return clean;
+};
+
+const stripUndefined = <T extends Record<string, any>>(obj: T): T => {
+  return stripUndefinedValue(obj) as T;
 };
 
 const mergePaymentMethods = (defaults: PaymentMethodConfig[], incoming?: PaymentMethodConfig[]): PaymentMethodConfig[] => {
@@ -107,13 +122,19 @@ const mergeSiteSettings = (base: SiteSettings, incoming?: Partial<SiteSettings>)
   const migratedSeoTitle = rawSeoTitle ? rawSeoTitle.replace(/2XESHOP/gi, 'FF YT SHOP') : 'FF YT SHOP — Trusted Digital Panel Storefront';
   const rawFooterBn = incoming.footerDescriptionBn ?? base.footerDescriptionBn;
   const migratedFooterBn = rawFooterBn ? rawFooterBn.replace(/2XESHOP/gi, 'FF YT SHOP') : rawFooterBn;
+  const rawFooterEn = incoming.footerDescription ?? base.footerDescription;
+  const migratedFooterEn = rawFooterEn ? rawFooterEn.replace(/2XESHOP/gi, 'FF YT SHOP') : rawFooterEn;
+  const rawWelcome = incoming.welcomeBannerText ?? base.welcomeBannerText;
+  const migratedWelcome = rawWelcome ? rawWelcome.replace(/2XESHOP/gi, 'FF YT SHOP') : rawWelcome;
   return {
     ...base,
     ...incoming,
     brandPrefix: migratedPrefix,
     copyrightText: migratedCopyright,
     seoTitle: migratedSeoTitle,
+    footerDescription: migratedFooterEn,
     footerDescriptionBn: migratedFooterBn,
+    welcomeBannerText: migratedWelcome,
     whatsappGroupUrl: incoming.whatsappGroupUrl ?? base.whatsappGroupUrl ?? '',
     telegramGroupUrl: incoming.telegramGroupUrl ?? base.telegramGroupUrl ?? '',
     heroButtons: {
@@ -154,19 +175,38 @@ const mergeSiteSettings = (base: SiteSettings, incoming?: Partial<SiteSettings>)
       ...(incoming.telegramBot || {})
     },
     categories: incoming.categories && incoming.categories.length > 0 ? incoming.categories : (base.categories || DEFAULT_SITE_SETTINGS.categories),
-    banners: (incoming.banners && incoming.banners.length > 0 ? incoming.banners : (base.banners || DEFAULT_SITE_SETTINGS.banners)).map((b, idx) => {
-      if (
-        b.imageUrl === '/assets/aistudio/Screenshot_20261106-190039_Chrome_e4eb9ccc.jpg' ||
-        b.imageUrl === '/assets/aistudio/Screenshot_20261106-144741_Chrome_0d3fc2fa.jpg' ||
-        b.imageUrl === '/assets/aistudio/Screenshot_20261107-142205_Chrome_726fe042.jpg'
-      ) {
-        const replacement = DEFAULT_SITE_SETTINGS.banners[idx % DEFAULT_SITE_SETTINGS.banners.length];
-        return replacement ? { ...b, imageUrl: replacement.imageUrl } : b;
-      }
-      return b;
-    }),
+    banners: (() => {
+      const raw = incoming.banners && incoming.banners.length > 0 ? incoming.banners : (base.banners || DEFAULT_SITE_SETTINGS.banners);
+      const isLegacyBannerSet =
+        raw.length > 0 &&
+        raw.every((b) => b.id === 'banner-1' || b.id === 'banner-2' || b.id === 'banner-3');
+      if (isLegacyBannerSet) return DEFAULT_SITE_SETTINGS.banners;
+      return raw.map((b, idx) => {
+        if (
+          b.imageUrl === '/assets/aistudio/Screenshot_20261106-190039_Chrome_e4eb9ccc.jpg' ||
+          b.imageUrl === '/assets/aistudio/Screenshot_20261106-144741_Chrome_0d3fc2fa.jpg' ||
+          b.imageUrl === '/assets/aistudio/Screenshot_20261107-142205_Chrome_726fe042.jpg'
+        ) {
+          const replacement = DEFAULT_SITE_SETTINGS.banners[idx % DEFAULT_SITE_SETTINGS.banners.length];
+          return replacement ? { ...b, imageUrl: replacement.imageUrl } : b;
+        }
+        return b;
+      });
+    })(),
     navItems: incoming.navItems && incoming.navItems.length > 0 ? incoming.navItems : (base.navItems || DEFAULT_SITE_SETTINGS.navItems),
   };
+};
+
+const LEGACY_PLACEHOLDER_PRODUCT_IDS = new Set([
+  'drip-wire-nonroot',
+  'rezzx-mod-root',
+  'pc-pro-optimizer',
+  'ios-elite-certificate',
+]);
+
+const isLegacyPlaceholderProducts = (items?: Game[] | null): boolean => {
+  if (!Array.isArray(items) || items.length === 0) return true;
+  return items.every((item) => Boolean(item?.id && LEGACY_PLACEHOLDER_PRODUCT_IDS.has(item.id)));
 };
 
 export interface PendingAdminOtpState {
@@ -376,10 +416,11 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const directOtpUnlockedRef = React.useRef<boolean>(false);
   const directOtpSessionTokenRef = React.useRef<string>('');
 
-  // Products (hydrates full cached images from IndexedDB immediately on mount)
-  const [products, setProducts] = useState<Game[]>(() =>
-    safeGetStorage<Game[]>('2xe_admin_products', GAMES)
-  );
+  // Products (hydrates full cached images from IndexedDB immediately on mount; upgrades legacy 4-item placeholder cache to the 12 real bundled mods)
+  const [products, setProducts] = useState<Game[]>(() => {
+    const saved = safeGetStorage<Game[]>('2xe_admin_products', GAMES);
+    return isLegacyPlaceholderProducts(saved) ? GAMES : saved;
+  });
 
   // Key Stock & Non-Secret Key Slots Availability Pool
   const [keyStock, setKeyStock] = useState<KeyStockItem[]>(() =>
@@ -549,7 +590,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     let active = true;
     readCachedProducts().then((cached) => {
-      if (active && cached && cached.length > 0) {
+      if (active && cached && cached.length > 0 && !isLegacyPlaceholderProducts(cached)) {
         productsRef.current = cached;
         setProducts(cached);
       }
@@ -1051,6 +1092,17 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       res = await callSend(true);
     }
 
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.includes('application/json') || res.status === 404 || res.status === 405) {
+      return {
+        ok: false,
+        authFailed: false,
+        configured: false,
+        message:
+          'Backend server (/api/*) is not running on this hosting. Static Vercel cannot send Telegram OTP, BongoPay, or Auto-Buy API requests — deploy on Node.js hosting (Render, Railway, VPS, or AI Studio Publish).',
+      };
+    }
+
     const data = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
       configured?: boolean;
@@ -1211,6 +1263,15 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (!contentType.includes('application/json') || res.status === 404 || res.status === 405) {
+        return {
+          success: false,
+          configured: false,
+          error:
+            'Backend server (/api/*) is not running on this hosting. Static Vercel cannot send Telegram OTP, BongoPay, or Auto-Buy API requests — deploy on Node.js hosting (Render, Railway, VPS, or AI Studio Publish).',
+        };
+      }
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         configured?: boolean;
@@ -1615,7 +1676,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     toast.success('Duration Added', { description: `Created ${name} (${duration}) successfully.` });
 
     if (isFirebaseConfigured && db) {
-      setDoc(doc(db, 'products', gameId), { packages: updatedPackages }, { merge: true }).catch(err =>
+      setDoc(doc(db, 'products', gameId), stripUndefined({ packages: updatedPackages }), { merge: true }).catch(err =>
         notifyFirestoreWriteError('Add Package', err)
       );
     }
@@ -1648,7 +1709,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     toast.success('Package Updated', { description: 'Changes saved successfully.' });
 
     if (isFirebaseConfigured && db) {
-      setDoc(doc(db, 'products', gameId), { packages: updatedPackages }, { merge: true }).catch(err =>
+      setDoc(doc(db, 'products', gameId), stripUndefined({ packages: updatedPackages }), { merge: true }).catch(err =>
         notifyFirestoreWriteError('Update Package', err)
       );
     }
@@ -1666,7 +1727,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     toast.info('Package Removed', { description: 'Package deleted from product.' });
 
     if (isFirebaseConfigured && db) {
-      setDoc(doc(db, 'products', gameId), { packages: updatedPackages }, { merge: true }).catch(err =>
+      setDoc(doc(db, 'products', gameId), stripUndefined({ packages: updatedPackages }), { merge: true }).catch(err =>
         notifyFirestoreWriteError('Delete Package', err)
       );
     }
@@ -1688,7 +1749,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
 
     if (isFirebaseConfigured && db) {
-      setDoc(doc(db, 'products', gameId), { packages: updatedPackages }, { merge: true }).catch(err =>
+      setDoc(doc(db, 'products', gameId), stripUndefined({ packages: updatedPackages }), { merge: true }).catch(err =>
         notifyFirestoreWriteError('Toggle Stock', err)
       );
     }
@@ -1708,7 +1769,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
 
     if (isFirebaseConfigured && db) {
-      setDoc(doc(db, 'products', gameId), { packages: updatedPackages }, { merge: true }).catch(err =>
+      setDoc(doc(db, 'products', gameId), stripUndefined({ packages: updatedPackages }), { merge: true }).catch(err =>
         notifyFirestoreWriteError('Bulk Stock Update', err)
       );
     }
@@ -3055,16 +3116,85 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const importDatabaseBackup = (jsonStr: string): boolean => {
     try {
       const data = JSON.parse(jsonStr);
-      if (data.products) setProducts(data.products);
-      if (data.keyStock) setKeyStock(data.keyStock);
-      if (data.paymentMethods) setPaymentMethods(data.paymentMethods);
-      if (data.siteSettings) setSiteSettings(mergeSiteSettings(DEFAULT_SITE_SETTINGS, data.siteSettings));
-      if (data.coupons) setCoupons(data.coupons);
-      if (data.supportTickets) setSupportTickets(data.supportTickets);
+      const nextProducts: Game[] | null = Array.isArray(data.products) ? data.products : null;
+      const nextKeys: KeyStockItem[] | null = Array.isArray(data.keyStock) ? data.keyStock : null;
+      const nextPayments: PaymentMethodConfig[] | null = Array.isArray(data.paymentMethods) ? data.paymentMethods : null;
+      const nextSettings: SiteSettings | null = data.siteSettings
+        ? mergeSiteSettings(DEFAULT_SITE_SETTINGS, data.siteSettings)
+        : null;
+      const nextCoupons: CouponItem[] | null = Array.isArray(data.coupons) ? data.coupons : null;
+      const nextTickets: SupportTicket[] | null = Array.isArray(data.supportTickets) ? data.supportTickets : null;
+
+      if (nextProducts) {
+        productsRef.current = nextProducts;
+        setProducts(nextProducts);
+      }
+      if (nextKeys) {
+        keyStockRef.current = nextKeys;
+        setKeyStock(nextKeys);
+      }
+      if (nextPayments) {
+        const mergedPay = mergePaymentMethods(PAYMENT_METHODS, nextPayments);
+        paymentMethodsRef.current = mergedPay;
+        setPaymentMethods(mergedPay);
+      }
+      if (nextSettings) {
+        siteSettingsRef.current = nextSettings;
+        setSiteSettings(nextSettings);
+      }
+      if (nextCoupons) setCoupons(nextCoupons);
+      if (nextTickets) setSupportTickets(nextTickets);
+
+      if (isFirebaseConfigured && db && auth?.currentUser) {
+        const database = db;
+        (async () => {
+          try {
+            const writes: Promise<unknown>[] = [];
+            if (nextProducts) {
+              nextProducts.forEach((p) => {
+                if (p && p.id) {
+                  writes.push(setDoc(doc(database, 'products', p.id), stripUndefined(p), { merge: true }));
+                }
+              });
+            }
+            if (nextSettings) {
+              writes.push(setDoc(doc(database, 'site_settings', 'global'), stripUndefined(nextSettings), { merge: true }));
+            }
+            if (nextPayments) {
+              writes.push(
+                setDoc(
+                  doc(database, 'site_settings', 'payment_methods'),
+                  stripUndefined({ methods: mergePaymentMethods(PAYMENT_METHODS, nextPayments) }),
+                  { merge: true }
+                )
+              );
+            }
+            if (nextCoupons) {
+              nextCoupons.forEach((c) => {
+                if (c && c.id) {
+                  writes.push(setDoc(doc(database, 'coupons', c.id), stripUndefined(c), { merge: true }));
+                }
+              });
+            }
+            if (nextKeys) {
+              nextKeys.forEach((k) => {
+                if (k && k.id) {
+                  writes.push(setDoc(doc(database, 'keys', k.id), stripUndefined(k), { merge: true }));
+                }
+              });
+            }
+            await Promise.all(writes);
+            showToast('success', 'Cloud Sync Complete', 'All imported products, images & settings are now live on Firebase.');
+          } catch (cloudErr: any) {
+            notifyFirestoreWriteError('Import Backup Sync', cloudErr);
+          }
+        })();
+      }
+
       logAction('Database Restored', 'Admin restored data from JSON file');
       showToast('success', 'Data Restored', 'Database successfully restored from backup.');
       return true;
-    } catch (e) {
+    } catch {
       showToast('error', 'Restore Failed', 'Invalid JSON backup file format.');
       return false;
     }
@@ -3332,7 +3462,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
     if (isFirebaseConfigured && db) {
       try {
-        await setDoc(doc(db, 'supplierApis', record.id), record, { merge: true });
+        await setDoc(doc(db, 'supplierApis', record.id), stripUndefined(record), { merge: true });
       } catch (err) {
         notifyFirestoreWriteError('Save Supplier API', err);
         return false;
