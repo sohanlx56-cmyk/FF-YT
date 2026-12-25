@@ -426,11 +426,17 @@ export async function fulfillDepositViaFirestoreAdmin(params: {
   amountInr: number;
   amountBdt: number;
   payhubOrderId: string;
-}): Promise<{ fulfilled: boolean; newBalance?: number; creditedAmount?: number }> {
+  provider?: 'payhub' | 'bongopay';
+  currency?: 'INR' | 'BDT';
+}): Promise<{ fulfilled: boolean; alreadyCredited?: boolean; newBalance?: number; creditedAmount?: number }> {
   const creds = parseServiceAccount();
   if (!creds || !params.depositId) {
     return { fulfilled: false };
   }
+
+  const provider = params.provider || 'payhub';
+  const currency = params.currency || (provider === 'bongopay' ? 'BDT' : 'INR');
+  const verifiedBy = provider === 'bongopay' ? 'BONGOPAY_AUTO_VERIFIED' : 'PAYHUB_AUTO_VERIFIED';
 
   const accessToken = await getAdminAccessToken(creds);
   const now = new Date().toISOString();
@@ -449,6 +455,7 @@ export async function fulfillDepositViaFirestoreAdmin(params: {
   if (depDoc.exists && isDepositAlreadyCredited(depDoc.data)) {
     return {
       fulfilled: true,
+      alreadyCredited: true,
       newBalance: userDoc.exists ? resolveWalletBalance(userDoc.data) : undefined,
       creditedAmount: Number(depDoc.data.creditedAmount || params.amountBdt)
     };
@@ -460,28 +467,33 @@ export async function fulfillDepositViaFirestoreAdmin(params: {
   const currentBal = userDoc.exists ? resolveWalletBalance(userDoc.data) : 0;
   const nextBal = Math.round((currentBal + totalCredit) * 100) / 100;
 
-  const depFields = {
+  const depFields: Record<string, any> = {
     id: params.depositId,
     depositRef: depDoc.data?.depositRef || `#DEP-${params.payhubOrderId.slice(-6)}`,
     userId: params.uid,
     amount: baseBdt,
-    amountInr: params.amountInr,
-    currency: 'INR',
-    paymentMethod: 'payhub',
-    method: 'payhub',
+    currency,
+    paymentMethod: provider,
+    method: provider,
     transactionReference: params.payhubOrderId,
-    payhubOrderId: params.payhubOrderId,
-    payhubTxnStatus: 'SUCCESS',
     status: 'COMPLETED',
     approved: true,
     credited: true,
     bonusAmount,
     creditedAmount: totalCredit,
     verifiedAt: now,
-    verifiedBy: 'PAYHUB_AUTO_VERIFIED',
+    verifiedBy,
     updatedAt: now,
     createdAt: depDoc.data?.createdAt || now
   };
+  if (provider === 'payhub') {
+    depFields.amountInr = params.amountInr;
+    depFields.payhubOrderId = params.payhubOrderId;
+    depFields.payhubTxnStatus = 'SUCCESS';
+  } else {
+    depFields.bongopayOrderId = params.payhubOrderId;
+    depFields.bongopayStatus = 'COMPLETED';
+  }
 
   const userPatchFields = {
     balance: nextBal,
@@ -529,11 +541,18 @@ export async function fulfillOrderViaFirestoreAdmin(params: {
   amountInr: number;
   amountBdt: number;
   payhubOrderId: string;
-}): Promise<{ fulfilled: boolean; deliveredKeys?: string[] }> {
+  provider?: 'payhub' | 'bongopay';
+  currency?: 'INR' | 'BDT';
+}): Promise<{ fulfilled: boolean; alreadyFulfilled?: boolean; deliveredKeys?: string[] }> {
   const creds = parseServiceAccount();
   if (!creds || !params.orderDocId) {
     return { fulfilled: false };
   }
+
+  const provider = params.provider || 'payhub';
+  const currency = params.currency || (provider === 'bongopay' ? 'BDT' : 'INR');
+  const approvedBy = provider === 'bongopay' ? 'BONGOPAY_AUTO_VERIFIED' : 'PAYHUB_AUTO_VERIFIED';
+  const gatewayLabel = provider === 'bongopay' ? 'BongoPay' : 'UPI / Paytm (PayHub)';
 
   const accessToken = await getAdminAccessToken(creds);
   const now = new Date().toISOString();
@@ -549,7 +568,7 @@ export async function fulfillOrderViaFirestoreAdmin(params: {
       : orderDoc.data.digitalCode
       ? [String(orderDoc.data.digitalCode)]
       : [];
-    return { fulfilled: true, deliveredKeys: existingKeys };
+    return { fulfilled: true, alreadyFulfilled: true, deliveredKeys: existingKeys };
   }
 
   const gameId = params.gameId || orderDoc.data.gameId;
@@ -596,22 +615,27 @@ export async function fulfillOrderViaFirestoreAdmin(params: {
     : undefined;
 
   const orderPatch: Record<string, any> = {
-    paymentMethod: 'payhub',
+    paymentMethod: orderDoc.data.paymentMethod || provider,
     paymentStatus: 'PAID',
     orderStatus: 'Completed',
-    deliveryStatus: 'DELIVERED',
-    payhubOrderId: params.payhubOrderId,
-    payhubTxnStatus: 'SUCCESS',
-    amountInr: params.amountInr,
-    currency: 'INR',
+    deliveryStatus: deliveredCodes.length > 0 || !needsKey ? 'DELIVERED' : 'PENDING',
+    currency,
     approvedAt: now,
-    approvedBy: 'PAYHUB_AUTO_VERIFIED',
+    approvedBy,
     updatedAt: now,
     notes:
       deliveredCodes.length > 0
-        ? 'UPI / Paytm (PayHub) payment verified & key delivered automatically.'
-        : 'UPI / Paytm (PayHub) payment verified.'
+        ? `${gatewayLabel} payment verified & key delivered automatically.`
+        : `${gatewayLabel} payment verified.`
   };
+  if (provider === 'payhub') {
+    orderPatch.payhubOrderId = params.payhubOrderId;
+    orderPatch.payhubTxnStatus = 'SUCCESS';
+    orderPatch.amountInr = params.amountInr;
+  } else {
+    orderPatch.bongopayOrderId = params.payhubOrderId;
+    orderPatch.bongopayStatus = 'COMPLETED';
+  }
 
   if (deliveredCodes.length > 0) {
     orderPatch.digitalCode = joinedCode;
@@ -704,6 +728,101 @@ export async function fulfillOrderViaFirestoreAdmin(params: {
   return { fulfilled: true, deliveredKeys: deliveredCodes };
 }
 
+export async function refundFailedSupplierOrderViaFirestoreAdmin(params: {
+  orderDocId: string;
+  userId: string;
+  reason: string;
+}): Promise<{ refunded: boolean; alreadyRefunded?: boolean; refundedAmount?: number; newBalance?: number }> {
+  const creds = parseServiceAccount();
+  if (!creds || !params.orderDocId || !params.userId) {
+    return { refunded: false };
+  }
+
+  const accessToken = await getAdminAccessToken(creds);
+  const now = new Date().toISOString();
+
+  const [orderDoc, userDoc] = await Promise.all([
+    firestoreGetDoc(creds, accessToken, `orders/${params.orderDocId}`),
+    firestoreGetDoc(creds, accessToken, `users/${params.userId}`)
+  ]);
+
+  if (!orderDoc.exists || !userDoc.exists) {
+    return { refunded: false };
+  }
+
+  if (orderDoc.data.paymentStatus === 'REFUNDED' || orderDoc.data.refundedAt) {
+    return {
+      refunded: true,
+      alreadyRefunded: true,
+      refundedAmount: Number(orderDoc.data.refundedAmount || orderDoc.data.totalPrice || 0),
+      newBalance: resolveWalletBalance(userDoc.data)
+    };
+  }
+
+  // Only auto-refund unpaid-delivery wallet orders with no delivered key
+  if (orderDoc.data.paymentMethod !== 'wallet' || String(orderDoc.data.digitalCode || '').trim()) {
+    return { refunded: false };
+  }
+
+  const refundAmount = Number(orderDoc.data.totalPrice || 0);
+  if (!Number.isFinite(refundAmount) || refundAmount <= 0) {
+    return { refunded: false };
+  }
+
+  const currentBal = resolveWalletBalance(userDoc.data);
+  const nextBal = Math.round((currentBal + refundAmount) * 100) / 100;
+  const prevSpent = typeof userDoc.data.totalSpent === 'number' && Number.isFinite(userDoc.data.totalSpent)
+    ? userDoc.data.totalSpent
+    : 0;
+  const nextSpent = Math.max(0, Math.round((prevSpent - refundAmount) * 100) / 100);
+
+  const userPatch = {
+    balance: nextBal,
+    walletBalance: nextBal,
+    totalSpent: nextSpent,
+    updatedAt: now
+  };
+  const orderPatch = {
+    paymentStatus: 'REFUNDED',
+    orderStatus: 'Cancelled',
+    deliveryStatus: 'PENDING',
+    supplierStatus: 'FAILED',
+    supplierError: params.reason.slice(0, 240),
+    refundedAmount: refundAmount,
+    refundedAt: now,
+    notes: `Auto-refunded ৳${refundAmount} to wallet because Supplier API failed: ${params.reason.slice(0, 160)}`,
+    updatedAt: now
+  };
+
+  await firestoreCommitWrites(creds, accessToken, [
+    {
+      update: {
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/users/${params.userId}`,
+        fields: encodeFirestoreFields(userPatch)
+      },
+      updateMask: { fieldPaths: Object.keys(userPatch) },
+      currentDocument: userDoc.updateTime ? { updateTime: userDoc.updateTime } : { exists: true }
+    },
+    {
+      update: {
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/orders/${params.orderDocId}`,
+        fields: encodeFirestoreFields(orderPatch)
+      },
+      updateMask: { fieldPaths: Object.keys(orderPatch) },
+      currentDocument: orderDoc.updateTime ? { updateTime: orderDoc.updateTime } : { exists: true }
+    },
+    {
+      update: {
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/users/${params.userId}/orders/${params.orderDocId}`,
+        fields: encodeFirestoreFields(orderPatch)
+      },
+      updateMask: { fieldPaths: Object.keys(orderPatch) }
+    }
+  ]);
+
+  return { refunded: true, refundedAmount: refundAmount, newBalance: nextBal };
+}
+
 export async function getFirestoreDocAdmin(
   docPath: string
 ): Promise<{ exists: boolean; data: Record<string, any> } | null> {
@@ -738,4 +857,5 @@ export async function patchFirestoreDocAdmin(
   ]);
   return true;
 }
+
 

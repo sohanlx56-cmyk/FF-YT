@@ -513,6 +513,9 @@ async function fulfillDepositViaFirestoreAdmin(params) {
   if (!creds || !params.depositId) {
     return { fulfilled: false };
   }
+  const provider = params.provider || "payhub";
+  const currency = params.currency || (provider === "bongopay" ? "BDT" : "INR");
+  const verifiedBy = provider === "bongopay" ? "BONGOPAY_AUTO_VERIFIED" : "PAYHUB_AUTO_VERIFIED";
   const accessToken = await getAdminAccessToken(creds);
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const emptyDoc = {
@@ -528,6 +531,7 @@ async function fulfillDepositViaFirestoreAdmin(params) {
   if (depDoc.exists && isDepositAlreadyCredited(depDoc.data)) {
     return {
       fulfilled: true,
+      alreadyCredited: true,
       newBalance: userDoc.exists ? resolveWalletBalance(userDoc.data) : void 0,
       creditedAmount: Number(depDoc.data.creditedAmount || params.amountBdt)
     };
@@ -542,23 +546,28 @@ async function fulfillDepositViaFirestoreAdmin(params) {
     depositRef: depDoc.data?.depositRef || `#DEP-${params.payhubOrderId.slice(-6)}`,
     userId: params.uid,
     amount: baseBdt,
-    amountInr: params.amountInr,
-    currency: "INR",
-    paymentMethod: "payhub",
-    method: "payhub",
+    currency,
+    paymentMethod: provider,
+    method: provider,
     transactionReference: params.payhubOrderId,
-    payhubOrderId: params.payhubOrderId,
-    payhubTxnStatus: "SUCCESS",
     status: "COMPLETED",
     approved: true,
     credited: true,
     bonusAmount,
     creditedAmount: totalCredit,
     verifiedAt: now,
-    verifiedBy: "PAYHUB_AUTO_VERIFIED",
+    verifiedBy,
     updatedAt: now,
     createdAt: depDoc.data?.createdAt || now
   };
+  if (provider === "payhub") {
+    depFields.amountInr = params.amountInr;
+    depFields.payhubOrderId = params.payhubOrderId;
+    depFields.payhubTxnStatus = "SUCCESS";
+  } else {
+    depFields.bongopayOrderId = params.payhubOrderId;
+    depFields.bongopayStatus = "COMPLETED";
+  }
   const userPatchFields = {
     balance: nextBal,
     walletBalance: nextBal,
@@ -597,6 +606,10 @@ async function fulfillOrderViaFirestoreAdmin(params) {
   if (!creds || !params.orderDocId) {
     return { fulfilled: false };
   }
+  const provider = params.provider || "payhub";
+  const currency = params.currency || (provider === "bongopay" ? "BDT" : "INR");
+  const approvedBy = provider === "bongopay" ? "BONGOPAY_AUTO_VERIFIED" : "PAYHUB_AUTO_VERIFIED";
+  const gatewayLabel = provider === "bongopay" ? "BongoPay" : "UPI / Paytm (PayHub)";
   const accessToken = await getAdminAccessToken(creds);
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const orderDoc = await firestoreGetDoc(creds, accessToken, `orders/${params.orderDocId}`);
@@ -605,7 +618,7 @@ async function fulfillOrderViaFirestoreAdmin(params) {
   }
   if (orderDoc.data.paymentStatus === "PAID" && orderDoc.data.deliveryStatus === "DELIVERED") {
     const existingKeys = Array.isArray(orderDoc.data.digitalCodes) ? orderDoc.data.digitalCodes : orderDoc.data.digitalCode ? [String(orderDoc.data.digitalCode)] : [];
-    return { fulfilled: true, deliveredKeys: existingKeys };
+    return { fulfilled: true, alreadyFulfilled: true, deliveredKeys: existingKeys };
   }
   const gameId = params.gameId || orderDoc.data.gameId;
   const packageId = params.packageId || orderDoc.data.packageId;
@@ -640,19 +653,24 @@ async function fulfillOrderViaFirestoreAdmin(params) {
   const expiresAt = computeExpiresAtFromDuration(duration || "");
   const pkgInfo = Array.isArray(prodDoc.data?.packages) ? prodDoc.data.packages.find((p) => p.id === packageId) : void 0;
   const orderPatch = {
-    paymentMethod: "payhub",
+    paymentMethod: orderDoc.data.paymentMethod || provider,
     paymentStatus: "PAID",
     orderStatus: "Completed",
-    deliveryStatus: "DELIVERED",
-    payhubOrderId: params.payhubOrderId,
-    payhubTxnStatus: "SUCCESS",
-    amountInr: params.amountInr,
-    currency: "INR",
+    deliveryStatus: deliveredCodes.length > 0 || !needsKey ? "DELIVERED" : "PENDING",
+    currency,
     approvedAt: now,
-    approvedBy: "PAYHUB_AUTO_VERIFIED",
+    approvedBy,
     updatedAt: now,
-    notes: deliveredCodes.length > 0 ? "UPI / Paytm (PayHub) payment verified & key delivered automatically." : "UPI / Paytm (PayHub) payment verified."
+    notes: deliveredCodes.length > 0 ? `${gatewayLabel} payment verified & key delivered automatically.` : `${gatewayLabel} payment verified.`
   };
+  if (provider === "payhub") {
+    orderPatch.payhubOrderId = params.payhubOrderId;
+    orderPatch.payhubTxnStatus = "SUCCESS";
+    orderPatch.amountInr = params.amountInr;
+  } else {
+    orderPatch.bongopayOrderId = params.payhubOrderId;
+    orderPatch.bongopayStatus = "COMPLETED";
+  }
   if (deliveredCodes.length > 0) {
     orderPatch.digitalCode = joinedCode;
     orderPatch.digitalCodes = deliveredCodes;
@@ -738,6 +756,83 @@ async function fulfillOrderViaFirestoreAdmin(params) {
   });
   await firestoreCommitWrites(creds, accessToken, writes);
   return { fulfilled: true, deliveredKeys: deliveredCodes };
+}
+async function refundFailedSupplierOrderViaFirestoreAdmin(params) {
+  const creds = parseServiceAccount();
+  if (!creds || !params.orderDocId || !params.userId) {
+    return { refunded: false };
+  }
+  const accessToken = await getAdminAccessToken(creds);
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const [orderDoc, userDoc] = await Promise.all([
+    firestoreGetDoc(creds, accessToken, `orders/${params.orderDocId}`),
+    firestoreGetDoc(creds, accessToken, `users/${params.userId}`)
+  ]);
+  if (!orderDoc.exists || !userDoc.exists) {
+    return { refunded: false };
+  }
+  if (orderDoc.data.paymentStatus === "REFUNDED" || orderDoc.data.refundedAt) {
+    return {
+      refunded: true,
+      alreadyRefunded: true,
+      refundedAmount: Number(orderDoc.data.refundedAmount || orderDoc.data.totalPrice || 0),
+      newBalance: resolveWalletBalance(userDoc.data)
+    };
+  }
+  if (orderDoc.data.paymentMethod !== "wallet" || String(orderDoc.data.digitalCode || "").trim()) {
+    return { refunded: false };
+  }
+  const refundAmount = Number(orderDoc.data.totalPrice || 0);
+  if (!Number.isFinite(refundAmount) || refundAmount <= 0) {
+    return { refunded: false };
+  }
+  const currentBal = resolveWalletBalance(userDoc.data);
+  const nextBal = Math.round((currentBal + refundAmount) * 100) / 100;
+  const prevSpent = typeof userDoc.data.totalSpent === "number" && Number.isFinite(userDoc.data.totalSpent) ? userDoc.data.totalSpent : 0;
+  const nextSpent = Math.max(0, Math.round((prevSpent - refundAmount) * 100) / 100);
+  const userPatch = {
+    balance: nextBal,
+    walletBalance: nextBal,
+    totalSpent: nextSpent,
+    updatedAt: now
+  };
+  const orderPatch = {
+    paymentStatus: "REFUNDED",
+    orderStatus: "Cancelled",
+    deliveryStatus: "PENDING",
+    supplierStatus: "FAILED",
+    supplierError: params.reason.slice(0, 240),
+    refundedAmount: refundAmount,
+    refundedAt: now,
+    notes: `Auto-refunded \u09F3${refundAmount} to wallet because Supplier API failed: ${params.reason.slice(0, 160)}`,
+    updatedAt: now
+  };
+  await firestoreCommitWrites(creds, accessToken, [
+    {
+      update: {
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/users/${params.userId}`,
+        fields: encodeFirestoreFields(userPatch)
+      },
+      updateMask: { fieldPaths: Object.keys(userPatch) },
+      currentDocument: userDoc.updateTime ? { updateTime: userDoc.updateTime } : { exists: true }
+    },
+    {
+      update: {
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/orders/${params.orderDocId}`,
+        fields: encodeFirestoreFields(orderPatch)
+      },
+      updateMask: { fieldPaths: Object.keys(orderPatch) },
+      currentDocument: orderDoc.updateTime ? { updateTime: orderDoc.updateTime } : { exists: true }
+    },
+    {
+      update: {
+        name: `projects/${creds.project_id}/databases/${DEFAULT_DATABASE_ID}/documents/users/${params.userId}/orders/${params.orderDocId}`,
+        fields: encodeFirestoreFields(orderPatch)
+      },
+      updateMask: { fieldPaths: Object.keys(orderPatch) }
+    }
+  ]);
+  return { refunded: true, refundedAmount: refundAmount, newBalance: nextBal };
 }
 async function getFirestoreDocAdmin(docPath) {
   const creds = parseServiceAccount();
@@ -1273,7 +1368,13 @@ async function createPayhubOrder(input) {
   }
   return await withOrderLock(orderId, async () => {
     const ledger = readLedger();
-    const existing = ledger[orderId];
+    let existing = ledger[orderId];
+    if (!existing && hasServiceAccountConfigured()) {
+      const remote = await getFirestoreDocAdmin(`payhubOrders/${orderId}`).catch(() => null);
+      if (remote?.exists) {
+        existing = remote.data;
+      }
+    }
     const eligibility = canCreateOrReopenPayhubOrder(existing, input.uid, parsedAmt.formatted);
     if (!eligibility.allowed) {
       return { status: false, httpStatus: 409, message: eligibility.error };
@@ -1344,6 +1445,10 @@ async function createPayhubOrder(input) {
       updatedAt: now
     };
     writeLedger(ledger);
+    if (hasServiceAccountConfigured()) {
+      await patchFirestoreDocAdmin(`payhubOrders/${orderId}`, ledger[orderId]).catch(() => {
+      });
+    }
     return {
       status: true,
       httpStatus: 200,
@@ -1385,7 +1490,13 @@ async function checkPayhubOrderStatus(params) {
   }
   return await withOrderLock(orderId, async () => {
     const ledger = readLedger();
-    const record = ledger[orderId];
+    let record = ledger[orderId];
+    if (!record && hasServiceAccountConfigured()) {
+      const remote = await getFirestoreDocAdmin(`payhubOrders/${orderId}`).catch(() => null);
+      if (remote?.exists) {
+        record = remote.data;
+      }
+    }
     if (record && record.uid && record.uid !== params.uid && !params.isAdmin) {
       return {
         status: false,
@@ -1503,6 +1614,10 @@ async function checkPayhubOrderStatus(params) {
           updatedAt: now
         };
         writeLedger(ledger);
+        if (hasServiceAccountConfigured()) {
+          await patchFirestoreDocAdmin(`payhubOrders/${orderId}`, ledger[orderId]).catch(() => {
+          });
+        }
       }
       return {
         status: true,
@@ -1532,6 +1647,10 @@ async function checkPayhubOrderStatus(params) {
         updatedAt: now
       };
       writeLedger(ledger);
+      if (hasServiceAccountConfigured()) {
+        await patchFirestoreDocAdmin(`payhubOrders/${orderId}`, ledger[orderId]).catch(() => {
+        });
+      }
     }
     return {
       status: true,
@@ -2117,15 +2236,32 @@ async function buyKeyFromSupplier(params) {
         latencyMs: outcome.latencyMs,
         errorMessage: safeErr
       });
+      let refundInfo = { refunded: false };
       if (serverAdminReady) {
-        await patchFirestoreDocAdmin(`orders/${params.orderDocId}`, {
-          supplierStatus: "FAILED",
-          supplierError: safeErr.slice(0, 240),
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-        }).catch(() => {
-        });
+        refundInfo = await refundFailedSupplierOrderViaFirestoreAdmin({
+          orderDocId: params.orderDocId,
+          userId: verifiedOrderData?.userId || params.userId,
+          reason: safeErr
+        }).catch(() => ({ refunded: false }));
+        if (!refundInfo.refunded) {
+          await patchFirestoreDocAdmin(`orders/${params.orderDocId}`, {
+            supplierStatus: "FAILED",
+            supplierError: safeErr.slice(0, 240),
+            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+          }).catch(() => {
+          });
+        }
       }
-      return { ok: false, httpStatus: outcome.httpStatus, latencyMs: outcome.latencyMs, keys: [], error: safeErr };
+      return {
+        ok: false,
+        httpStatus: outcome.httpStatus,
+        latencyMs: outcome.latencyMs,
+        keys: [],
+        refunded: refundInfo.refunded,
+        refundedAmount: refundInfo.refundedAmount,
+        newWalletBalance: refundInfo.newBalance,
+        error: refundInfo.refunded ? `${safeErr} \u2014 Your wallet balance (\u09F3${refundInfo.refundedAmount ?? 0}) was automatically refunded.` : safeErr
+      };
     }
     const rawText = outcome.text || "";
     const safeText = redactSecretFromText(rawText, secret.key);
@@ -2145,25 +2281,36 @@ async function buyKeyFromSupplier(params) {
         latencyMs: outcome.latencyMs,
         errorMessage: errMsg
       });
+      let refundInfo = { refunded: false };
       if (serverAdminReady) {
-        await patchFirestoreDocAdmin(`orders/${params.orderDocId}`, {
-          supplierStatus: "FAILED",
-          supplierError: errMsg.slice(0, 240),
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-        }).catch(() => {
-        });
+        refundInfo = await refundFailedSupplierOrderViaFirestoreAdmin({
+          orderDocId: params.orderDocId,
+          userId: verifiedOrderData?.userId || params.userId,
+          reason: errMsg
+        }).catch(() => ({ refunded: false }));
+        if (!refundInfo.refunded) {
+          await patchFirestoreDocAdmin(`orders/${params.orderDocId}`, {
+            supplierStatus: "FAILED",
+            supplierError: errMsg.slice(0, 240),
+            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+          }).catch(() => {
+          });
+        }
       }
       return {
         ok: false,
         httpStatus: outcome.httpStatus,
         latencyMs: outcome.latencyMs,
         keys: [],
-        error: errMsg
+        refunded: refundInfo.refunded,
+        refundedAmount: refundInfo.refundedAmount,
+        newWalletBalance: refundInfo.newBalance,
+        error: refundInfo.refunded ? `${errMsg} \u2014 Your wallet balance (\u09F3${refundInfo.refundedAmount ?? 0}) was automatically refunded.` : errMsg
       };
     }
     const extractedKeys = parsed.ok ? extractLicenseKeysFromResponse(parsed.data, provider.responseKeyPath, qty) : [];
     if (extractedKeys.length === 0) {
-      const noKeyMsg = `Supplier responded OK (${outcome.httpStatus}), but no license key matched path "${provider.responseKeyPath || "key/data.key"}". Check Response Key Path in Admin.`;
+      const noKeyMsg = `Supplier responded OK (${outcome.httpStatus}), but no license key matched path "${provider.responseKeyPath || "key/data.key"}" (out of stock or key path mismatch).`;
       await writeSupplierAuditLog({
         providerId: params.supplierApiId,
         providerName: provider.name || params.supplierApiId,
@@ -2177,13 +2324,21 @@ async function buyKeyFromSupplier(params) {
         latencyMs: outcome.latencyMs,
         errorMessage: noKeyMsg
       });
+      let refundInfo = { refunded: false };
       if (serverAdminReady) {
-        await patchFirestoreDocAdmin(`orders/${params.orderDocId}`, {
-          supplierStatus: "FAILED",
-          supplierError: noKeyMsg.slice(0, 240),
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-        }).catch(() => {
-        });
+        refundInfo = await refundFailedSupplierOrderViaFirestoreAdmin({
+          orderDocId: params.orderDocId,
+          userId: verifiedOrderData?.userId || params.userId,
+          reason: noKeyMsg
+        }).catch(() => ({ refunded: false }));
+        if (!refundInfo.refunded) {
+          await patchFirestoreDocAdmin(`orders/${params.orderDocId}`, {
+            supplierStatus: "FAILED",
+            supplierError: noKeyMsg.slice(0, 240),
+            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+          }).catch(() => {
+          });
+        }
       }
       return {
         ok: false,
@@ -2191,7 +2346,10 @@ async function buyKeyFromSupplier(params) {
         latencyMs: outcome.latencyMs,
         keys: [],
         preview: safeText.slice(0, 320),
-        error: noKeyMsg
+        refunded: refundInfo.refunded,
+        refundedAmount: refundInfo.refundedAmount,
+        newWalletBalance: refundInfo.newBalance,
+        error: refundInfo.refunded ? `${noKeyMsg} \u2014 Your wallet balance (\u09F3${refundInfo.refundedAmount ?? 0}) was automatically refunded.` : noKeyMsg
       };
     }
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
@@ -2444,7 +2602,7 @@ async function sendAdminTelegramOtp(params) {
       httpStatus: 503,
       configured: false,
       errorCode: "TELEGRAM_NOT_CONFIGURED",
-      message: "Telegram Bot OTP is not configured yet. Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Settings \u2192 Secrets to unlock Admin."
+      message: "Telegram Bot OTP is not configured yet. Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Vercel Environment Variables to unlock Admin."
     };
   }
   if (globalSendTimestamps.length >= MAX_GLOBAL_SENDS_PER_WINDOW) {
@@ -2782,7 +2940,7 @@ async function createBongoPayPayment(input) {
       httpStatus: 503,
       orderId: input.orderId,
       errorCode: "BONGOPAY_NOT_CONFIGURED",
-      error: "BongoPay API key is not configured yet. Add BONGOPAY_API_KEY in AI Studio Settings \u2192 Secrets to enable instant auto checkout."
+      error: "BongoPay API key is not configured yet. Add BONGOPAY_API_KEY in Vercel Environment Variables to enable instant auto checkout."
     };
   }
   const amount = Number(input.amount);
@@ -2986,6 +3144,7 @@ function createApiApp() {
       const allowedList = [
         (process.env.APP_URL || "").trim(),
         ...(process.env.ALLOWED_ADMIN_ORIGIN || "").split(","),
+        "https://penelbd.vercel.app",
         "https://ffyt-bd.vercel.app",
         "https://ais-dev-lrjti3vudrksfzmstg2ct5-661221241716.asia-northeast1.run.app",
         "https://ais-pre-lrjti3vudrksfzmstg2ct5-661221241716.asia-northeast1.run.app"
@@ -3007,22 +3166,32 @@ function createApiApp() {
     return next();
   });
   app.get("/api/health", (_req, res) => {
-    const firebaseInfo = getActiveFirebaseServerInfo();
-    res.json({
-      ok: true,
-      service: "ff-yt-shop-server",
-      runtime: process.env.VERCEL ? "vercel-serverless" : "node-express",
-      geminiConfigured: isGeminiKeyConfigured(),
-      payhubConfigured: isPayhubConfigured(),
-      bongopayConfigured: isBongoPayConfigured(),
-      firebaseAdminConfigured: hasServiceAccountConfigured(),
-      firebaseProjectId: firebaseInfo.projectId,
-      usingCustomFirebaseEnv: firebaseInfo.usingCustomFirebaseEnv,
-      firebaseEnvPartialMismatch: firebaseInfo.firebaseEnvPartialMismatch,
-      telegramOtpConfigured: getTelegramOtpConfig().configured,
-      adminOriginLocked: getTelegramOtpConfig().originLocked,
-      timestamp: (/* @__PURE__ */ new Date()).toISOString()
-    });
+    try {
+      const firebaseInfo = getActiveFirebaseServerInfo();
+      const otpCfg = getTelegramOtpConfig();
+      res.status(200).json({
+        ok: true,
+        service: "ff-yt-shop-server",
+        runtime: process.env.VERCEL ? "vercel-serverless" : "node-express",
+        geminiConfigured: isGeminiKeyConfigured(),
+        payhubConfigured: isPayhubConfigured(),
+        bongopayConfigured: isBongoPayConfigured(),
+        firebaseAdminConfigured: hasServiceAccountConfigured(),
+        firebaseProjectId: firebaseInfo.projectId,
+        usingCustomFirebaseEnv: firebaseInfo.usingCustomFirebaseEnv,
+        firebaseEnvPartialMismatch: firebaseInfo.firebaseEnvPartialMismatch,
+        telegramOtpConfigured: otpCfg.configured,
+        adminOriginLocked: otpCfg.originLocked,
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    } catch {
+      res.status(200).json({
+        ok: true,
+        service: "ff-yt-shop-server",
+        runtime: process.env.VERCEL ? "vercel-serverless" : "node-express",
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    }
   });
   app.get("/api/payhub/config", (_req, res) => {
     res.json({
@@ -3198,11 +3367,96 @@ function createApiApp() {
       baseUrl: cfg.baseUrl
     });
   });
+  const fulfillBongoPaySessionIdempotent = async (orderId) => {
+    if (!orderId || !hasServiceAccountConfigured()) {
+      return { serverFulfilled: false, alreadyFulfilled: false };
+    }
+    const sessionDoc = await getFirestoreDocAdmin(`bongopayOrders/${orderId}`).catch(() => null);
+    if (!sessionDoc?.exists) {
+      return { serverFulfilled: false, alreadyFulfilled: false };
+    }
+    const sess = sessionDoc.data;
+    if (sess.fulfilled) {
+      return {
+        serverFulfilled: true,
+        alreadyFulfilled: true,
+        kind: sess.kind === "order" ? "order" : "deposit"
+      };
+    }
+    if (sess.kind === "deposit" && sess.uid && sess.depositId) {
+      const depRes = await fulfillDepositViaFirestoreAdmin({
+        uid: String(sess.uid),
+        depositId: String(sess.depositId),
+        amountInr: Number(sess.amount || 0),
+        amountBdt: Number(sess.amount || 0),
+        payhubOrderId: orderId,
+        provider: "bongopay",
+        currency: sess.currency === "INR" ? "INR" : "BDT"
+      });
+      if (depRes.fulfilled) {
+        await patchFirestoreDocAdmin(`bongopayOrders/${orderId}`, {
+          fulfilled: true,
+          status: "COMPLETED",
+          fulfilledAt: (/* @__PURE__ */ new Date()).toISOString(),
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        }).catch(() => {
+        });
+      }
+      return {
+        serverFulfilled: depRes.fulfilled,
+        alreadyFulfilled: Boolean(depRes.alreadyCredited),
+        kind: "deposit",
+        newWalletBalance: depRes.newBalance,
+        creditedAmount: depRes.creditedAmount
+      };
+    }
+    if (sess.kind === "order" && sess.uid && sess.orderDocId) {
+      const ordRes = await fulfillOrderViaFirestoreAdmin({
+        uid: String(sess.uid),
+        orderDocId: String(sess.orderDocId),
+        gameId: sess.gameId ? String(sess.gameId) : void 0,
+        packageId: sess.packageId ? String(sess.packageId) : void 0,
+        duration: sess.duration ? String(sess.duration) : void 0,
+        quantity: typeof sess.quantity === "number" ? sess.quantity : 1,
+        amountInr: Number(sess.amount || 0),
+        amountBdt: Number(sess.amount || 0),
+        payhubOrderId: orderId,
+        provider: "bongopay",
+        currency: sess.currency === "INR" ? "INR" : "BDT"
+      });
+      if (ordRes.fulfilled) {
+        await patchFirestoreDocAdmin(`bongopayOrders/${orderId}`, {
+          fulfilled: true,
+          status: "COMPLETED",
+          fulfilledAt: (/* @__PURE__ */ new Date()).toISOString(),
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        }).catch(() => {
+        });
+      }
+      return {
+        serverFulfilled: ordRes.fulfilled,
+        alreadyFulfilled: Boolean(ordRes.alreadyFulfilled),
+        kind: "order",
+        deliveredKeys: ordRes.deliveredKeys
+      };
+    }
+    return { serverFulfilled: false, alreadyFulfilled: false };
+  };
   app.post("/api/bongopay/create-payment", async (req, res) => {
     try {
       const body = req.body || {};
       const amount = Number(body.amount);
       const orderId = typeof body.order_id === "string" && body.order_id.trim() ? body.order_id.trim().slice(0, 64) : `ORD-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      let verifiedUid = "";
+      const authHeader = req.headers.authorization || "";
+      if (authHeader.startsWith("Bearer ") && authHeader.length >= 20) {
+        try {
+          const verified = await verifyFirebaseIdToken(authHeader.slice("Bearer ".length).trim());
+          verifiedUid = verified.uid;
+        } catch {
+          verifiedUid = "";
+        }
+      }
       const result = await createBongoPayPayment({
         amount,
         currency: body.currency === "INR" ? "INR" : "BDT",
@@ -3212,6 +3466,30 @@ function createApiApp() {
         baseOrigin: resolveRequestOrigin(req),
         methodHint: typeof body.paymentMethod === "string" ? body.paymentMethod : void 0
       });
+      if (result.ok && verifiedUid && hasServiceAccountConfigured()) {
+        const now = (/* @__PURE__ */ new Date()).toISOString();
+        const kind = body.kind === "order" ? "order" : "deposit";
+        const depositId = kind === "deposit" ? typeof body.depositId === "string" && body.depositId.trim() ? body.depositId.trim() : `dep-bp-${orderId}` : void 0;
+        await patchFirestoreDocAdmin(`bongopayOrders/${orderId}`, {
+          order_id: orderId,
+          invoice_id: result.invoiceId || "",
+          uid: verifiedUid,
+          kind,
+          amount,
+          currency: body.currency === "INR" ? "INR" : "BDT",
+          depositId,
+          orderDocId: typeof body.orderDocId === "string" ? body.orderDocId : void 0,
+          gameId: typeof body.gameId === "string" ? body.gameId : void 0,
+          packageId: typeof body.packageId === "string" ? body.packageId : void 0,
+          duration: typeof body.duration === "string" ? body.duration : void 0,
+          quantity: typeof body.quantity === "number" ? body.quantity : 1,
+          status: "PENDING",
+          fulfilled: false,
+          createdAt: now,
+          updatedAt: now
+        }).catch(() => {
+        });
+      }
       return res.status(result.httpStatus).json({
         ok: result.ok,
         checkout_url: result.checkoutUrl,
@@ -3230,10 +3508,19 @@ function createApiApp() {
   app.post("/api/bongopay/verify-payment", async (req, res) => {
     try {
       const body = req.body || {};
+      const orderId = typeof body.order_id === "string" ? body.order_id.trim() : void 0;
       const result = await verifyBongoPayPayment({
         invoiceId: typeof body.invoice_id === "string" ? body.invoice_id : void 0,
-        orderId: typeof body.order_id === "string" ? body.order_id : void 0
+        orderId
       });
+      if (result.ok && result.verified && (result.orderId || orderId)) {
+        const targetOrderId = result.orderId || orderId;
+        const fulfill = await fulfillBongoPaySessionIdempotent(targetOrderId).catch((err) => {
+          console.error("[BongoPay Verify Fulfillment Error]:", err?.message || err);
+          return { serverFulfilled: false, alreadyFulfilled: false };
+        });
+        return res.status(result.httpStatus).json({ ...result, ...fulfill });
+      }
       return res.status(result.httpStatus).json(result);
     } catch (err) {
       return res.status(500).json({
@@ -3243,7 +3530,7 @@ function createApiApp() {
       });
     }
   });
-  app.post("/api/bongopay-webhook", (req, res) => {
+  app.post("/api/bongopay-webhook", async (req, res) => {
     try {
       const rawBody = JSON.stringify(req.body || {});
       const timestamp = req.get("x-bongopay-timestamp") || "";
@@ -3252,7 +3539,23 @@ function createApiApp() {
       if (cfg.webhookSecret && !verifyBongoPayWebhookSignature(rawBody, timestamp, signature)) {
         return res.status(401).json({ received: false, error: "Invalid webhook signature." });
       }
-      return res.json({ received: true });
+      const payload = req.body || {};
+      const orderId = typeof payload.order_id === "string" ? payload.order_id.trim() : "";
+      const invoiceId = typeof payload.invoice_id === "string" ? payload.invoice_id.trim() : "";
+      if (orderId) {
+        const verifyRes = await verifyBongoPayPayment({
+          invoiceId: invoiceId || void 0,
+          orderId
+        }).catch(() => null);
+        if (verifyRes?.ok && verifyRes.verified) {
+          const fulfill = await fulfillBongoPaySessionIdempotent(verifyRes.orderId || orderId).catch((err) => {
+            console.error("[BongoPay Webhook Fulfillment Error]:", err?.message || err);
+            return { serverFulfilled: false, alreadyFulfilled: false };
+          });
+          return res.json({ received: true, verified: true, ...fulfill });
+        }
+      }
+      return res.json({ received: true, verified: false });
     } catch {
       return res.status(400).json({ received: false });
     }

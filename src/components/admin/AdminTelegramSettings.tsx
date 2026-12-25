@@ -71,10 +71,10 @@ export const AdminTelegramSettings: React.FC = () => {
           <span>Admin Login 2FA OTP (Server-Side Protection)</span>
         </div>
         <p className="text-slate-300">
-          For security, Admin Login OTP codes are sent strictly from the server using AI Studio Secrets — never stored in frontend code. Add{' '}
+          For security, Admin Login OTP codes are sent strictly from the server using Environment Variables — never stored in frontend code. Add{' '}
           <span className="font-mono text-amber-300">TELEGRAM_BOT_TOKEN</span> (from <span className="text-white">@BotFather</span>) and{' '}
           <span className="font-mono text-amber-300">TELEGRAM_CHAT_ID</span> (from <span className="text-white">@userinfobot</span>) under{' '}
-          <strong className="text-white">Settings → Secrets</strong> to enforce a 6-digit Telegram OTP on every Admin login.
+          <strong className="text-white">Vercel → Settings → Environment Variables</strong> to enforce a 6-digit Telegram OTP on every Admin login.
         </p>
       </div>
 

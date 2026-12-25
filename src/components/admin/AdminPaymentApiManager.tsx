@@ -134,7 +134,7 @@ export const AdminPaymentApiManager: React.FC = () => {
             <div className="space-y-1">
               <p className="font-bold text-white">কোথায় BongoPay API Key বসাবেন?</p>
               <p className="text-slate-400 leading-relaxed">
-                নিরাপত্তার জন্য API Key সার্ভারের <strong>AI Studio → Settings → Secrets</strong>-এ{' '}
+                নিরাপত্তার জন্য API Key সার্ভারের <strong>Vercel → Settings → Environment Variables</strong>-এ{' '}
                 <code className="px-1.5 py-0.5 rounded bg-slate-900 text-emerald-300 font-mono">
                   BONGOPAY_API_KEY
                 </code>{' '}

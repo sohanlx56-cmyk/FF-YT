@@ -1,8 +1,12 @@
 import express from 'express';
 import { DEFAULT_INR_TO_BDT_RATE } from '../utils/payhub';
 import {
+  fulfillDepositViaFirestoreAdmin,
+  fulfillOrderViaFirestoreAdmin,
   getActiveFirebaseServerInfo,
+  getFirestoreDocAdmin,
   hasServiceAccountConfigured,
+  patchFirestoreDocAdmin,
   verifyFirebaseIdToken,
 } from './firebaseRestAdmin';
 import {
@@ -88,6 +92,7 @@ export function createApiApp(): express.Express {
       const allowedList = [
         (process.env.APP_URL || '').trim(),
         ...(process.env.ALLOWED_ADMIN_ORIGIN || '').split(','),
+        'https://penelbd.vercel.app',
         'https://ffyt-bd.vercel.app',
         'https://ais-dev-lrjti3vudrksfzmstg2ct5-661221241716.asia-northeast1.run.app',
         'https://ais-pre-lrjti3vudrksfzmstg2ct5-661221241716.asia-northeast1.run.app',
@@ -112,22 +117,32 @@ export function createApiApp(): express.Express {
   });
 
   app.get('/api/health', (_req, res) => {
-    const firebaseInfo = getActiveFirebaseServerInfo();
-    res.json({
-      ok: true,
-      service: 'ff-yt-shop-server',
-      runtime: process.env.VERCEL ? 'vercel-serverless' : 'node-express',
-      geminiConfigured: isGeminiKeyConfigured(),
-      payhubConfigured: isPayhubConfigured(),
-      bongopayConfigured: isBongoPayConfigured(),
-      firebaseAdminConfigured: hasServiceAccountConfigured(),
-      firebaseProjectId: firebaseInfo.projectId,
-      usingCustomFirebaseEnv: firebaseInfo.usingCustomFirebaseEnv,
-      firebaseEnvPartialMismatch: firebaseInfo.firebaseEnvPartialMismatch,
-      telegramOtpConfigured: getTelegramOtpConfig().configured,
-      adminOriginLocked: getTelegramOtpConfig().originLocked,
-      timestamp: new Date().toISOString(),
-    });
+    try {
+      const firebaseInfo = getActiveFirebaseServerInfo();
+      const otpCfg = getTelegramOtpConfig();
+      res.status(200).json({
+        ok: true,
+        service: 'ff-yt-shop-server',
+        runtime: process.env.VERCEL ? 'vercel-serverless' : 'node-express',
+        geminiConfigured: isGeminiKeyConfigured(),
+        payhubConfigured: isPayhubConfigured(),
+        bongopayConfigured: isBongoPayConfigured(),
+        firebaseAdminConfigured: hasServiceAccountConfigured(),
+        firebaseProjectId: firebaseInfo.projectId,
+        usingCustomFirebaseEnv: firebaseInfo.usingCustomFirebaseEnv,
+        firebaseEnvPartialMismatch: firebaseInfo.firebaseEnvPartialMismatch,
+        telegramOtpConfigured: otpCfg.configured,
+        adminOriginLocked: otpCfg.originLocked,
+        timestamp: new Date().toISOString(),
+      });
+    } catch {
+      res.status(200).json({
+        ok: true,
+        service: 'ff-yt-shop-server',
+        runtime: process.env.VERCEL ? 'vercel-serverless' : 'node-express',
+        timestamp: new Date().toISOString(),
+      });
+    }
   });
 
   app.get('/api/payhub/config', (_req, res) => {
@@ -323,6 +338,90 @@ export function createApiApp(): express.Express {
     });
   });
 
+  const fulfillBongoPaySessionIdempotent = async (orderId: string): Promise<{
+    serverFulfilled: boolean;
+    alreadyFulfilled: boolean;
+    kind?: 'deposit' | 'order';
+    newWalletBalance?: number;
+    creditedAmount?: number;
+    deliveredKeys?: string[];
+  }> => {
+    if (!orderId || !hasServiceAccountConfigured()) {
+      return { serverFulfilled: false, alreadyFulfilled: false };
+    }
+    const sessionDoc = await getFirestoreDocAdmin(`bongopayOrders/${orderId}`).catch(() => null);
+    if (!sessionDoc?.exists) {
+      return { serverFulfilled: false, alreadyFulfilled: false };
+    }
+    const sess = sessionDoc.data;
+    if (sess.fulfilled) {
+      return {
+        serverFulfilled: true,
+        alreadyFulfilled: true,
+        kind: sess.kind === 'order' ? 'order' : 'deposit',
+      };
+    }
+
+    if (sess.kind === 'deposit' && sess.uid && sess.depositId) {
+      const depRes = await fulfillDepositViaFirestoreAdmin({
+        uid: String(sess.uid),
+        depositId: String(sess.depositId),
+        amountInr: Number(sess.amount || 0),
+        amountBdt: Number(sess.amount || 0),
+        payhubOrderId: orderId,
+        provider: 'bongopay',
+        currency: sess.currency === 'INR' ? 'INR' : 'BDT',
+      });
+      if (depRes.fulfilled) {
+        await patchFirestoreDocAdmin(`bongopayOrders/${orderId}`, {
+          fulfilled: true,
+          status: 'COMPLETED',
+          fulfilledAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        }).catch(() => {});
+      }
+      return {
+        serverFulfilled: depRes.fulfilled,
+        alreadyFulfilled: Boolean(depRes.alreadyCredited),
+        kind: 'deposit',
+        newWalletBalance: depRes.newBalance,
+        creditedAmount: depRes.creditedAmount,
+      };
+    }
+
+    if (sess.kind === 'order' && sess.uid && sess.orderDocId) {
+      const ordRes = await fulfillOrderViaFirestoreAdmin({
+        uid: String(sess.uid),
+        orderDocId: String(sess.orderDocId),
+        gameId: sess.gameId ? String(sess.gameId) : undefined,
+        packageId: sess.packageId ? String(sess.packageId) : undefined,
+        duration: sess.duration ? String(sess.duration) : undefined,
+        quantity: typeof sess.quantity === 'number' ? sess.quantity : 1,
+        amountInr: Number(sess.amount || 0),
+        amountBdt: Number(sess.amount || 0),
+        payhubOrderId: orderId,
+        provider: 'bongopay',
+        currency: sess.currency === 'INR' ? 'INR' : 'BDT',
+      });
+      if (ordRes.fulfilled) {
+        await patchFirestoreDocAdmin(`bongopayOrders/${orderId}`, {
+          fulfilled: true,
+          status: 'COMPLETED',
+          fulfilledAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        }).catch(() => {});
+      }
+      return {
+        serverFulfilled: ordRes.fulfilled,
+        alreadyFulfilled: Boolean(ordRes.alreadyFulfilled),
+        kind: 'order',
+        deliveredKeys: ordRes.deliveredKeys,
+      };
+    }
+
+    return { serverFulfilled: false, alreadyFulfilled: false };
+  };
+
   app.post('/api/bongopay/create-payment', async (req, res) => {
     try {
       const body = req.body || {};
@@ -331,6 +430,17 @@ export function createApiApp(): express.Express {
         typeof body.order_id === 'string' && body.order_id.trim()
           ? body.order_id.trim().slice(0, 64)
           : `ORD-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+
+      let verifiedUid = '';
+      const authHeader = req.headers.authorization || '';
+      if (authHeader.startsWith('Bearer ') && authHeader.length >= 20) {
+        try {
+          const verified = await verifyFirebaseIdToken(authHeader.slice('Bearer '.length).trim());
+          verifiedUid = verified.uid;
+        } catch {
+          verifiedUid = '';
+        }
+      }
 
       const result = await createBongoPayPayment({
         amount,
@@ -341,6 +451,33 @@ export function createApiApp(): express.Express {
         baseOrigin: resolveRequestOrigin(req),
         methodHint: typeof body.paymentMethod === 'string' ? body.paymentMethod : undefined,
       });
+
+      if (result.ok && verifiedUid && hasServiceAccountConfigured()) {
+        const now = new Date().toISOString();
+        const kind = body.kind === 'order' ? 'order' : 'deposit';
+        const depositId =
+          kind === 'deposit'
+            ? (typeof body.depositId === 'string' && body.depositId.trim() ? body.depositId.trim() : `dep-bp-${orderId}`)
+            : undefined;
+        await patchFirestoreDocAdmin(`bongopayOrders/${orderId}`, {
+          order_id: orderId,
+          invoice_id: result.invoiceId || '',
+          uid: verifiedUid,
+          kind,
+          amount,
+          currency: body.currency === 'INR' ? 'INR' : 'BDT',
+          depositId,
+          orderDocId: typeof body.orderDocId === 'string' ? body.orderDocId : undefined,
+          gameId: typeof body.gameId === 'string' ? body.gameId : undefined,
+          packageId: typeof body.packageId === 'string' ? body.packageId : undefined,
+          duration: typeof body.duration === 'string' ? body.duration : undefined,
+          quantity: typeof body.quantity === 'number' ? body.quantity : 1,
+          status: 'PENDING',
+          fulfilled: false,
+          createdAt: now,
+          updatedAt: now,
+        }).catch(() => {});
+      }
 
       return res.status(result.httpStatus).json({
         ok: result.ok,
@@ -361,10 +498,21 @@ export function createApiApp(): express.Express {
   app.post('/api/bongopay/verify-payment', async (req, res) => {
     try {
       const body = req.body || {};
+      const orderId = typeof body.order_id === 'string' ? body.order_id.trim() : undefined;
       const result = await verifyBongoPayPayment({
         invoiceId: typeof body.invoice_id === 'string' ? body.invoice_id : undefined,
-        orderId: typeof body.order_id === 'string' ? body.order_id : undefined,
+        orderId,
       });
+
+      if (result.ok && result.verified && (result.orderId || orderId)) {
+        const targetOrderId = (result.orderId || orderId)!;
+        const fulfill = await fulfillBongoPaySessionIdempotent(targetOrderId).catch((err) => {
+          console.error('[BongoPay Verify Fulfillment Error]:', err?.message || err);
+          return { serverFulfilled: false, alreadyFulfilled: false };
+        });
+        return res.status(result.httpStatus).json({ ...result, ...fulfill });
+      }
+
       return res.status(result.httpStatus).json(result);
     } catch (err: any) {
       return res.status(500).json({
@@ -375,7 +523,7 @@ export function createApiApp(): express.Express {
     }
   });
 
-  app.post('/api/bongopay-webhook', (req, res) => {
+  app.post('/api/bongopay-webhook', async (req, res) => {
     try {
       const rawBody = JSON.stringify(req.body || {});
       const timestamp = req.get('x-bongopay-timestamp') || '';
@@ -384,7 +532,25 @@ export function createApiApp(): express.Express {
       if (cfg.webhookSecret && !verifyBongoPayWebhookSignature(rawBody, timestamp, signature)) {
         return res.status(401).json({ received: false, error: 'Invalid webhook signature.' });
       }
-      return res.json({ received: true });
+
+      const payload = req.body || {};
+      const orderId = typeof payload.order_id === 'string' ? payload.order_id.trim() : '';
+      const invoiceId = typeof payload.invoice_id === 'string' ? payload.invoice_id.trim() : '';
+      if (orderId) {
+        // Re-verify server-to-server with BongoPay before crediting wallet (idempotent!)
+        const verifyRes = await verifyBongoPayPayment({
+          invoiceId: invoiceId || undefined,
+          orderId,
+        }).catch(() => null);
+        if (verifyRes?.ok && verifyRes.verified) {
+          const fulfill = await fulfillBongoPaySessionIdempotent(verifyRes.orderId || orderId).catch((err) => {
+            console.error('[BongoPay Webhook Fulfillment Error]:', err?.message || err);
+            return { serverFulfilled: false, alreadyFulfilled: false };
+          });
+          return res.json({ received: true, verified: true, ...fulfill });
+        }
+      }
+      return res.json({ received: true, verified: false });
     } catch {
       return res.status(400).json({ received: false });
     }

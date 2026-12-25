@@ -1112,7 +1112,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         authFailed: false,
         configured: false,
         message:
-          'Backend server (/api/*) is not running on this hosting. Static Vercel cannot send Telegram OTP, BongoPay, or Auto-Buy API requests — deploy on Node.js hosting (Render, Railway, VPS, or AI Studio Publish).',
+          'Unable to reach /api/admin-otp/send (server returned an invalid response). Verify the Vercel Serverless deployment and TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID environment variables.',
       };
     }
 
@@ -1201,7 +1201,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         displayName,
         telegramConfigured: false,
         isFirestoreOwner,
-        statusMessage: 'Could not reach the Telegram OTP server. Check Settings → Secrets.',
+        statusMessage: 'Could not reach the Telegram OTP endpoint. Verify your connection and Vercel Environment Variables.',
       });
       return {
         success: true,
@@ -1282,7 +1282,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           success: false,
           configured: false,
           error:
-            'Backend server (/api/*) is not running on this hosting. Static Vercel cannot send Telegram OTP, BongoPay, or Auto-Buy API requests — deploy on Node.js hosting (Render, Railway, VPS, or AI Studio Publish).',
+            'Unable to reach /api/admin-otp/direct-send (server returned an invalid response). Verify the Vercel Serverless deployment and TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID environment variables.',
         };
       }
       const data = (await res.json().catch(() => ({}))) as {
@@ -1451,7 +1451,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     // Strictly fail closed: Telegram 1-minute OTP can NEVER be bypassed
     return {
       success: false,
-      error: 'Telegram 1-minute OTP verification is strictly mandatory to unlock Admin Panel. Configure TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Settings → Secrets.',
+      error: 'Telegram 1-minute OTP verification is strictly mandatory to unlock Admin Panel. Configure TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Vercel Environment Variables.',
     };
   };
 

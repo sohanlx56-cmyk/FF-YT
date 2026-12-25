@@ -1,4 +1,4 @@
-import { createApiApp } from '../src/server/createApiApp';
+import { createApiApp } from './createApiApp';
 
 // Keep raw body stream intact so Express json/urlencoded middleware parses uniformly
 export const config = {
@@ -33,9 +33,22 @@ function restoreApiRequestUrl(rawUrl: unknown): string | null {
 }
 
 export default function handler(req: any, res: any): void {
-  const restored = restoreApiRequestUrl(req?.url);
-  if (restored) {
-    req.url = restored;
+  try {
+    const restored = restoreApiRequestUrl(req?.url);
+    if (restored) {
+      req.url = restored;
+    }
+    apiApp(req, res);
+  } catch (err: any) {
+    if (!res.headersSent) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(
+        JSON.stringify({
+          ok: false,
+          error: err?.message || 'Unexpected serverless API error.',
+        })
+      );
+    }
   }
-  apiApp(req, res);
 }

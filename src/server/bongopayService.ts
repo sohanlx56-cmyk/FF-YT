@@ -57,7 +57,7 @@ export async function createBongoPayPayment(
       orderId: input.orderId,
       errorCode: 'BONGOPAY_NOT_CONFIGURED',
       error:
-        'BongoPay API key is not configured yet. Add BONGOPAY_API_KEY in AI Studio Settings → Secrets to enable instant auto checkout.',
+        'BongoPay API key is not configured yet. Add BONGOPAY_API_KEY in Vercel Environment Variables to enable instant auto checkout.',
     };
   }
 

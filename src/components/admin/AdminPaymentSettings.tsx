@@ -825,7 +825,7 @@ export const AdminPaymentSettings: React.FC = () => {
               <div className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-500/30 text-emerald-200 text-[11px] flex items-start gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  নিরাপত্তার জন্য এখানে আসল API Secret Key পেস্ট করবেন না। শুধু Env নামটি লিখুন (যেমন <code className="font-mono text-emerald-300">PAYMENT_UDDOKTAPAY_API_KEY</code>) এবং আসল Key টি আপনার হোস্টিং / Settings → Secrets এ যুক্ত করুন।
+                  নিরাপত্তার জন্য এখানে আসল API Secret Key পেস্ট করবেন না। শুধু Env নামটি লিখুন (যেমন <code className="font-mono text-emerald-300">PAYMENT_UDDOKTAPAY_API_KEY</code>) এবং আসল Key টি আপনার Vercel Environment Variables এ যুক্ত করুন।
                 </span>
               </div>
 

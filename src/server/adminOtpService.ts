@@ -279,7 +279,7 @@ export async function sendAdminTelegramOtp(params: {
       configured: false,
       errorCode: 'TELEGRAM_NOT_CONFIGURED',
       message:
-        'Telegram Bot OTP is not configured yet. Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Settings → Secrets to unlock Admin.',
+        'Telegram Bot OTP is not configured yet. Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Vercel Environment Variables to unlock Admin.',
     };
   }
 

@@ -1250,6 +1250,7 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         // If this duration package uses Supplier API Auto-Buy, immediately call our server route to buy fresh key(s)
         let supplierApiErrorMsg: string | undefined;
+        let supplierApiRefunded = false;
         if (isSupplierApiPkg && pkgData?.supplierApiId && deliveredCodes.length === 0) {
           try {
             const idToken = await auth?.currentUser?.getIdToken();
@@ -1331,8 +1332,16 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               setDigitalKeys((prev) => [...userKeyDocs, ...prev.filter((k) => !userKeyDocs.some((u) => u.code === k.code))]);
             } else {
               supplierApiErrorMsg = supData?.error || 'Supplier API could not generate a key right now.';
+              supplierApiRefunded = Boolean(supData?.refunded);
               committedOrder = {
                 ...committedOrder,
+                ...(supplierApiRefunded
+                  ? {
+                      paymentStatus: 'REFUNDED' as const,
+                      orderStatus: 'Cancelled' as const,
+                      deliveryStatus: 'PENDING' as const,
+                    }
+                  : {}),
                 supplierStatus: 'FAILED',
                 supplierError: supplierApiErrorMsg
               };
@@ -1347,8 +1356,23 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }
         }
 
-        // Sync fresh wallet balance immediately + live feed
+        // Sync fresh wallet balance immediately
         refreshUserProfile().catch(() => {});
+        setOrders((prev) => [committedOrder!, ...prev.filter((o) => o.id !== committedOrder!.id)]);
+
+        if (isSupplierApiPkg && supplierApiRefunded) {
+          showToast(
+            'error',
+            'Supplier Unavailable — Wallet Refunded',
+            supplierApiErrorMsg || `Order ${committedOrder.orderId} could not be fulfilled and your wallet balance was refunded automatically.`
+          );
+          return {
+            success: false,
+            error: supplierApiErrorMsg || 'Supplier API failed or is out of stock. Your wallet balance has been refunded.'
+          };
+        }
+
+        // Live feed for completed purchases
         const feedId = `feed-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
         const feedDoc: LiveFeedItem = {
           id: feedId,
@@ -1363,7 +1387,6 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
         setLiveFeed((prev) => [feedDoc, ...prev.slice(0, 19)]);
         setDoc(doc(db, 'liveFeed', feedId), stripUndefined(feedDoc)).catch(() => {});
-        setOrders((prev) => [committedOrder!, ...prev.filter((o) => o.id !== committedOrder!.id)]);
 
         logAnalyticsCustomEvent('purchase', {
           transaction_id: committedOrder.orderId,
@@ -1381,10 +1404,10 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         if (isSupplierApiPkg && deliveredCodes.length === 0) {
           showToast(
-            'info',
-            'Payment Received — Key Queued',
+            'warning',
+            'Supplier Key Pending',
             supplierApiErrorMsg
-              ? `Order ${committedOrder.orderId} is paid. Auto-API is queued for Admin delivery: ${supplierApiErrorMsg}`
+              ? `Order ${committedOrder.orderId}: ${supplierApiErrorMsg}`
               : `Order ${committedOrder.orderId} is paid and queued for fast key delivery.`
           );
         } else {

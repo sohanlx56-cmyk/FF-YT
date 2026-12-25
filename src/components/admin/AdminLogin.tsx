@@ -198,7 +198,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({ onBackToStore }) => {
     } else {
       setErrorMsg(
         res.error ||
-          'Telegram Bot secrets are missing. Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Settings → Secrets.'
+          'Telegram Bot secrets are missing. Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Vercel Environment Variables.'
       );
     }
   };
@@ -565,10 +565,10 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({ onBackToStore }) => {
               <div className="p-4 rounded-2xl bg-rose-950/65 border border-rose-500/50 text-rose-100 text-xs space-y-3 leading-relaxed">
                 <div className="flex items-center gap-2 font-bold text-amber-300">
                   <Settings className="w-4 h-4 shrink-0" />
-                  <span>Add These 2 Secrets in Settings → Secrets</span>
+                  <span>Add These Env Vars in Vercel</span>
                 </div>
                 <p className="text-slate-200">
-                  Open <strong className="text-white">AI Studio → Settings (⚙) → Secrets</strong> and add these exact names:
+                  Open <strong className="text-white">Vercel Project → Settings → Environment Variables</strong> and add these exact names:
                 </p>
                 <div className="space-y-2">
                   {[

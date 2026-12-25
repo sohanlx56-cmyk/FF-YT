@@ -10,6 +10,7 @@ import {
   getFirestoreDocAdmin,
   hasServiceAccountConfigured,
   patchFirestoreDocAdmin,
+  refundFailedSupplierOrderViaFirestoreAdmin,
 } from './firebaseRestAdmin';
 import type { SupplierApiAuthType, SupplierApiProvider } from '../types';
 import { computeExpiresAtFromDuration } from '../utils/hwidHelper';
@@ -30,6 +31,9 @@ export interface SupplierCallResult {
   error?: string;
   alreadyDelivered?: boolean;
   usedServerWrite?: boolean;
+  refunded?: boolean;
+  refundedAmount?: number;
+  newWalletBalance?: number;
 }
 
 /**
@@ -550,14 +554,33 @@ export async function buyKeyFromSupplier(params: {
         latencyMs: outcome.latencyMs,
         errorMessage: safeErr,
       });
+      let refundInfo: { refunded: boolean; refundedAmount?: number; newBalance?: number } = { refunded: false };
       if (serverAdminReady) {
-        await patchFirestoreDocAdmin(`orders/${params.orderDocId}`, {
-          supplierStatus: 'FAILED',
-          supplierError: safeErr.slice(0, 240),
-          updatedAt: new Date().toISOString(),
-        }).catch(() => {});
+        refundInfo = await refundFailedSupplierOrderViaFirestoreAdmin({
+          orderDocId: params.orderDocId,
+          userId: verifiedOrderData?.userId || params.userId,
+          reason: safeErr,
+        }).catch(() => ({ refunded: false }));
+        if (!refundInfo.refunded) {
+          await patchFirestoreDocAdmin(`orders/${params.orderDocId}`, {
+            supplierStatus: 'FAILED',
+            supplierError: safeErr.slice(0, 240),
+            updatedAt: new Date().toISOString(),
+          }).catch(() => {});
+        }
       }
-      return { ok: false, httpStatus: outcome.httpStatus, latencyMs: outcome.latencyMs, keys: [], error: safeErr };
+      return {
+        ok: false,
+        httpStatus: outcome.httpStatus,
+        latencyMs: outcome.latencyMs,
+        keys: [],
+        refunded: refundInfo.refunded,
+        refundedAmount: refundInfo.refundedAmount,
+        newWalletBalance: refundInfo.newBalance,
+        error: refundInfo.refunded
+          ? `${safeErr} — Your wallet balance (৳${refundInfo.refundedAmount ?? 0}) was automatically refunded.`
+          : safeErr,
+      };
     }
 
     const rawText = outcome.text || '';
@@ -579,19 +602,32 @@ export async function buyKeyFromSupplier(params: {
         latencyMs: outcome.latencyMs,
         errorMessage: errMsg,
       });
+      let refundInfo: { refunded: boolean; refundedAmount?: number; newBalance?: number } = { refunded: false };
       if (serverAdminReady) {
-        await patchFirestoreDocAdmin(`orders/${params.orderDocId}`, {
-          supplierStatus: 'FAILED',
-          supplierError: errMsg.slice(0, 240),
-          updatedAt: new Date().toISOString(),
-        }).catch(() => {});
+        refundInfo = await refundFailedSupplierOrderViaFirestoreAdmin({
+          orderDocId: params.orderDocId,
+          userId: verifiedOrderData?.userId || params.userId,
+          reason: errMsg,
+        }).catch(() => ({ refunded: false }));
+        if (!refundInfo.refunded) {
+          await patchFirestoreDocAdmin(`orders/${params.orderDocId}`, {
+            supplierStatus: 'FAILED',
+            supplierError: errMsg.slice(0, 240),
+            updatedAt: new Date().toISOString(),
+          }).catch(() => {});
+        }
       }
       return {
         ok: false,
         httpStatus: outcome.httpStatus,
         latencyMs: outcome.latencyMs,
         keys: [],
-        error: errMsg,
+        refunded: refundInfo.refunded,
+        refundedAmount: refundInfo.refundedAmount,
+        newWalletBalance: refundInfo.newBalance,
+        error: refundInfo.refunded
+          ? `${errMsg} — Your wallet balance (৳${refundInfo.refundedAmount ?? 0}) was automatically refunded.`
+          : errMsg,
       };
     }
 
@@ -600,7 +636,7 @@ export async function buyKeyFromSupplier(params: {
       : [];
 
     if (extractedKeys.length === 0) {
-      const noKeyMsg = `Supplier responded OK (${outcome.httpStatus}), but no license key matched path "${provider.responseKeyPath || 'key/data.key'}". Check Response Key Path in Admin.`;
+      const noKeyMsg = `Supplier responded OK (${outcome.httpStatus}), but no license key matched path "${provider.responseKeyPath || 'key/data.key'}" (out of stock or key path mismatch).`;
       await writeSupplierAuditLog({
         providerId: params.supplierApiId,
         providerName: provider.name || params.supplierApiId,
@@ -614,12 +650,20 @@ export async function buyKeyFromSupplier(params: {
         latencyMs: outcome.latencyMs,
         errorMessage: noKeyMsg,
       });
+      let refundInfo: { refunded: boolean; refundedAmount?: number; newBalance?: number } = { refunded: false };
       if (serverAdminReady) {
-        await patchFirestoreDocAdmin(`orders/${params.orderDocId}`, {
-          supplierStatus: 'FAILED',
-          supplierError: noKeyMsg.slice(0, 240),
-          updatedAt: new Date().toISOString(),
-        }).catch(() => {});
+        refundInfo = await refundFailedSupplierOrderViaFirestoreAdmin({
+          orderDocId: params.orderDocId,
+          userId: verifiedOrderData?.userId || params.userId,
+          reason: noKeyMsg,
+        }).catch(() => ({ refunded: false }));
+        if (!refundInfo.refunded) {
+          await patchFirestoreDocAdmin(`orders/${params.orderDocId}`, {
+            supplierStatus: 'FAILED',
+            supplierError: noKeyMsg.slice(0, 240),
+            updatedAt: new Date().toISOString(),
+          }).catch(() => {});
+        }
       }
       return {
         ok: false,
@@ -627,7 +671,12 @@ export async function buyKeyFromSupplier(params: {
         latencyMs: outcome.latencyMs,
         keys: [],
         preview: safeText.slice(0, 320),
-        error: noKeyMsg,
+        refunded: refundInfo.refunded,
+        refundedAmount: refundInfo.refundedAmount,
+        newWalletBalance: refundInfo.newBalance,
+        error: refundInfo.refunded
+          ? `${noKeyMsg} — Your wallet balance (৳${refundInfo.refundedAmount ?? 0}) was automatically refunded.`
+          : noKeyMsg,
       };
     }
 

@@ -19,7 +19,9 @@ import {
 import {
   fulfillDepositViaFirestoreAdmin,
   fulfillOrderViaFirestoreAdmin,
-  hasServiceAccountConfigured
+  getFirestoreDocAdmin,
+  hasServiceAccountConfigured,
+  patchFirestoreDocAdmin
 } from './firebaseRestAdmin';
 
 const LEDGER_DIR = process.env.VERCEL
@@ -174,7 +176,13 @@ export async function createPayhubOrder(input: CreatePayhubOrderInput): Promise<
 
   return await withOrderLock(orderId, async () => {
     const ledger = readLedger();
-    const existing = ledger[orderId];
+    let existing = ledger[orderId];
+    if (!existing && hasServiceAccountConfigured()) {
+      const remote = await getFirestoreDocAdmin(`payhubOrders/${orderId}`).catch(() => null);
+      if (remote?.exists) {
+        existing = remote.data as PayhubLedgerRecord;
+      }
+    }
 
     const eligibility = canCreateOrReopenPayhubOrder(existing, input.uid, parsedAmt.formatted);
     if (!eligibility.allowed) {
@@ -264,6 +272,9 @@ export async function createPayhubOrder(input: CreatePayhubOrderInput): Promise<
       updatedAt: now
     };
     writeLedger(ledger);
+    if (hasServiceAccountConfigured()) {
+      await patchFirestoreDocAdmin(`payhubOrders/${orderId}`, ledger[orderId]).catch(() => {});
+    }
 
     return {
       status: true,
@@ -334,7 +345,13 @@ export async function checkPayhubOrderStatus(params: {
 
   return await withOrderLock(orderId, async () => {
     const ledger = readLedger();
-    const record = ledger[orderId];
+    let record = ledger[orderId];
+    if (!record && hasServiceAccountConfigured()) {
+      const remote = await getFirestoreDocAdmin(`payhubOrders/${orderId}`).catch(() => null);
+      if (remote?.exists) {
+        record = remote.data as PayhubLedgerRecord;
+      }
+    }
 
     if (record && record.uid && record.uid !== params.uid && !params.isAdmin) {
       return {
@@ -465,6 +482,9 @@ export async function checkPayhubOrderStatus(params: {
           updatedAt: now
         };
         writeLedger(ledger);
+        if (hasServiceAccountConfigured()) {
+          await patchFirestoreDocAdmin(`payhubOrders/${orderId}`, ledger[orderId]).catch(() => {});
+        }
       }
 
       return {
@@ -499,6 +519,9 @@ export async function checkPayhubOrderStatus(params: {
         updatedAt: now
       };
       writeLedger(ledger);
+      if (hasServiceAccountConfigured()) {
+        await patchFirestoreDocAdmin(`payhubOrders/${orderId}`, ledger[orderId]).catch(() => {});
+      }
     }
 
     return {

@@ -144,27 +144,27 @@ export const AdminSystemSecurity: React.FC = () => {
     {
       label: 'Telegram Bot 1-Min OTP',
       ok: Boolean(health?.telegramOtpConfigured),
-      hint: 'Add TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID in Settings → Secrets',
+      hint: 'Add TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID in Vercel Environment Variables',
     },
     {
       label: 'Server Official URL Lock',
       ok: Boolean(health?.adminOriginLocked),
-      hint: `Add ALLOWED_ADMIN_ORIGIN="${currentOrigin}" in Settings → Secrets to hard-block old links`,
+      hint: `Add ALLOWED_ADMIN_ORIGIN="${currentOrigin}" in Vercel Environment Variables to hard-block old links`,
     },
     {
       label: 'Firebase Admin SDK',
       ok: Boolean(health?.firebaseAdminConfigured),
-      hint: 'Optional: FIREBASE_SERVICE_ACCOUNT_JSON for instant auto-delivery',
+      hint: 'Optional: FIREBASE_SERVICE_ACCOUNT_JSON for instant auto-delivery & auto-refund',
     },
     {
       label: 'PayHub UPI Auto Gateway',
       ok: Boolean(health?.payhubConfigured),
-      hint: 'Add PAYHUB_KEY in Settings → Secrets for automatic INR checkout',
+      hint: 'Add PAYHUB_KEY in Vercel Environment Variables for automatic INR checkout',
     },
     {
       label: 'Support Assistant AI',
       ok: Boolean(health?.geminiConfigured),
-      hint: 'Add GEMINI_API_KEY in Settings → Secrets for live help replies',
+      hint: 'Add GEMINI_API_KEY in Vercel Environment Variables for live help replies',
     },
   ];
 
@@ -302,7 +302,7 @@ export const AdminSystemSecurity: React.FC = () => {
           <code className="px-1.5 py-0.5 rounded bg-black/50 text-emerald-300 font-mono">
             ALLOWED_ADMIN_ORIGIN={currentOrigin}
           </code>{' '}
-          in AI Studio → Settings → Secrets, and remove old domains inside Firebase Console → Authentication → Settings → Authorized domains.
+          in Vercel → Settings → Environment Variables, and remove old domains inside Firebase Console → Authentication → Settings → Authorized domains.
         </p>
       </div>
 

@@ -23,6 +23,7 @@ import { useAdmin } from '../../context/AdminContext';
 import { isDepositApprovedStatus } from '../../utils/syncHelpers';
 import { getOfficialPaymentLogo } from '../../utils/paymentLogos';
 import { openAiSpecialist } from '../../services/aiAssistantClient';
+import { auth } from '../../config/firebase';
 
 interface AddFundsPageProps {
   onDepositSubmitted?: (deposit: Deposit) => void;
@@ -177,12 +178,19 @@ export const AddFundsPage: React.FC<AddFundsPageProps> = ({ onDepositSubmitted, 
       setIsSubmitting(true);
       try {
         const orderRef = `DEP-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        const idToken = await auth?.currentUser?.getIdToken().catch(() => '');
+        if (idToken) {
+          headers.Authorization = `Bearer ${idToken}`;
+        }
         const res = await fetch('/api/bongopay/create-payment', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({
             amount: parsed,
             currency: 'BDT',
+            kind: 'deposit',
+            depositId: `dep-bp-${orderRef}`,
             order_id: orderRef,
             customerName: user?.name || user?.email || 'Customer',
             description: `FF YT Wallet Add Fund (৳${parsed})`,

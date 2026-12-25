@@ -24,6 +24,7 @@ import { checkPackagePurchaseEligibility } from '../../utils/pricingAndStock';
 import { extractOrderKeys } from '../../utils/keyStockEngine';
 import { convertBdtToInr, parseAndFormatInrAmount } from '../../utils/payhub';
 import { getOfficialPaymentLogo } from '../../utils/paymentLogos';
+import { auth } from '../../config/firebase';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -230,12 +231,22 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       if (isBongoPayAuto) {
         const reqToken =
           clientRequestIdRef.current || `${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        const currentUserToken = await auth?.currentUser?.getIdToken().catch(() => '');
+        if (currentUserToken) {
+          headers.Authorization = `Bearer ${currentUserToken}`;
+        }
         const res = await fetch('/api/bongopay/create-payment', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({
             amount: finalPayable,
             currency: 'BDT',
+            kind: 'order',
+            gameId: game.id,
+            packageId: selectedPackage.id,
+            duration: selectedPackage.duration,
+            quantity,
             order_id: `FFYT-${reqToken.slice(0, 12).toUpperCase()}`,
             customerName,
             description: `${game.name} — ${selectedPackage.name} (x${quantity})`,
@@ -257,7 +268,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         }
         const err =
           data.message ||
-          'Add BONGOPAY_API_KEY in AI Studio Settings → Secrets to enable instant auto checkout.';
+          'Add BONGOPAY_API_KEY in Vercel Environment Variables to enable instant auto checkout.';
         setErrorMessage(err);
         showToast('error', 'Auto Checkout Not Ready', err);
         return;
@@ -779,7 +790,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     </>
                   ) : bongopayChecked ? (
                     <>
-                      Auto-checkout connects directly to <strong>bongopay-nu.vercel.app</strong>. Admin: add <code className="px-1.5 py-0.5 rounded bg-white border border-emerald-200 font-mono text-[10px] font-bold">BONGOPAY_API_KEY</code> in AI Studio <strong>Settings → Secrets</strong> to turn on instant payment redirect.
+                      Auto-checkout connects directly to <strong>bongopay-nu.vercel.app</strong>. Admin: add <code className="px-1.5 py-0.5 rounded bg-white border border-emerald-200 font-mono text-[10px] font-bold">BONGOPAY_API_KEY</code> in <strong>Vercel Environment Variables</strong> to turn on instant payment redirect.
                     </>
                   ) : (
                     'Checking auto payment gateway status...'
