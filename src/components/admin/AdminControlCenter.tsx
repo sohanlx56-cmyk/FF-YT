@@ -718,7 +718,7 @@ export const AdminControlCenter: React.FC = () => {
             {aiMessages.map((m, idx) => (
               <div key={idx} className={`flex flex-col ${m.role === 'admin' ? 'items-end' : 'items-start'}`}>
                 <span className="text-[10px] text-slate-500 mb-0.5">
-                  {m.role === 'admin' ? 'Admin' : `2XESHOP Gemini Specialist (${m.source || 'live'})`}
+                  {m.role === 'admin' ? 'Admin' : `FF YT SHOP Gemini Specialist (${m.source || 'live'})`}
                 </span>
                 <div
                   className={`max-w-[90%] px-3.5 py-2.5 rounded-2xl leading-relaxed ${

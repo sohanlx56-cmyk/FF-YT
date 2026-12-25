@@ -78,6 +78,39 @@ export function createApiApp(): express.Express {
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true }));
 
+  // Clean CORS, preflight, and security headers for /api/* on both Node and Vercel Serverless
+  app.use('/api', (req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    const origin = (req.get('origin') || '').trim();
+    if (origin) {
+      const normalized = origin.replace(/\/+$/, '');
+      const allowedList = [
+        (process.env.APP_URL || '').trim(),
+        ...(process.env.ALLOWED_ADMIN_ORIGIN || '').split(','),
+        'https://ffyt-bd.vercel.app',
+        'https://ais-dev-lrjti3vudrksfzmstg2ct5-661221241716.asia-northeast1.run.app',
+        'https://ais-pre-lrjti3vudrksfzmstg2ct5-661221241716.asia-northeast1.run.app',
+      ]
+        .map((u) => u.trim().replace(/\/+$/, ''))
+        .filter((u) => u && u !== 'MY_APP_URL');
+      const host = (req.get('x-forwarded-host') || req.get('host') || '').split(',')[0].trim();
+      const sameHost = host && (normalized === `https://${host}` || normalized === `http://${host}`);
+      const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized);
+      if (sameHost || isLocal || allowedList.includes(normalized)) {
+        res.setHeader('Access-Control-Allow-Origin', normalized);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With');
+        res.setHeader('Access-Control-Max-Age', '86400');
+      }
+    }
+    if (req.method === 'OPTIONS') {
+      return res.status(204).end();
+    }
+    return next();
+  });
+
   app.get('/api/health', (_req, res) => {
     const firebaseInfo = getActiveFirebaseServerInfo();
     res.json({

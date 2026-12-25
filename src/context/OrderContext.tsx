@@ -207,9 +207,10 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [orders, setOrders] = useState<Order[]>([]);
   const [deposits, setDeposits] = useState<Deposit[]>([]);
   const [digitalKeys, setDigitalKeys] = useState<DigitalCodeItem[]>([]);
-  const [liveFeed, setLiveFeed] = useState<LiveFeedItem[]>(() =>
-    safeGetStorage<LiveFeedItem[]>('2xe_public_live_feed', DEFAULT_LIVE_FEED)
-  );
+  const [liveFeed, setLiveFeed] = useState<LiveFeedItem[]>(() => {
+    const saved = safeGetStorage<LiveFeedItem[]>('2xe_public_live_feed', DEFAULT_LIVE_FEED);
+    return Array.isArray(saved) && saved.length > 0 ? saved : DEFAULT_LIVE_FEED;
+  });
   const [liveChatMessages, setLiveChatMessages] = useState<LiveChatMessage[]>([]);
   const [isLoadingData, setIsLoadingData] = useState<boolean>(false);
 

@@ -97,7 +97,14 @@ const mergePaymentMethods = (defaults: PaymentMethodConfig[], incoming?: Payment
   });
   const merged: PaymentMethodConfig[] = incoming.map((m) => {
     const def = defaults.find((d) => d.id === m.id);
-    return def ? { ...def, ...m } : m;
+    if (!def) return m;
+    const isStaleDummyUpi = m.id === 'upi' && m.accountNumber === 'ffytshop@upi';
+    const isStaleDummyBkash = m.id === 'bkash' && m.accountNumber === '01319098849';
+    return {
+      ...def,
+      ...m,
+      accountNumber: isStaleDummyUpi || isStaleDummyBkash ? def.accountNumber : m.accountNumber,
+    };
   });
   defaults.forEach((def) => {
     if (!byId.has(def.id)) {
@@ -151,7 +158,12 @@ const mergeSiteSettings = (base: SiteSettings, incoming?: Partial<SiteSettings>)
       ...DEFAULT_SITE_SETTINGS.liveTicker!,
       ...(base.liveTicker || {}),
       ...(incoming.liveTicker || {}),
-      customItems: incoming.liveTicker?.customItems ?? base.liveTicker?.customItems ?? []
+      customItems: (() => {
+        const items = incoming.liveTicker?.customItems ?? base.liveTicker?.customItems ?? [];
+        const isLegacyDummyTicker =
+          items.length > 0 && items.every((t) => t.id === 'tk-1' || t.id === 'tk-2' || t.id === 'tk-3');
+        return isLegacyDummyTicker ? [] : items;
+      })(),
     },
     theme: {
       ...DEFAULT_SITE_SETTINGS.theme!,
@@ -470,9 +482,10 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [expenses, setExpenses] = useState<ExpenseRecord[]>(() =>
     safeGetStorage<ExpenseRecord[]>('2xe_admin_expenses', [])
   );
-  const [customPages, setCustomPages] = useState<CustomPageItem[]>(() =>
-    safeGetStorage<CustomPageItem[]>('2xe_admin_custom_pages', DEFAULT_CUSTOM_PAGES)
-  );
+  const [customPages, setCustomPages] = useState<CustomPageItem[]>(() => {
+    const saved = safeGetStorage<CustomPageItem[]>('2xe_admin_custom_pages', DEFAULT_CUSTOM_PAGES);
+    return Array.isArray(saved) && saved.length > 0 ? saved : DEFAULT_CUSTOM_PAGES;
+  });
   const [automationRules, setAutomationRules] = useState<AutomationRule[]>(() =>
     safeGetStorage<AutomationRule[]>('2xe_admin_automation_rules', DEFAULT_AUTOMATION_RULES)
   );
@@ -3100,7 +3113,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const exportDatabaseBackup = (): string => {
     const backup = {
       exportedAt: new Date().toISOString(),
-      version: '2XESHOP_v3.0_ADMIN',
+      version: 'FF_YT_SHOP_v3.0_ADMIN',
       products,
       keyStock,
       paymentMethods,

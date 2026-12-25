@@ -27,7 +27,7 @@ export class ErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.warn('[2XESHOP Recovery Boundary]:', error, info?.componentStack);
+    console.warn('[FF YT SHOP Recovery Boundary]:', error, info?.componentStack);
   }
 
   handleRecover = () => {

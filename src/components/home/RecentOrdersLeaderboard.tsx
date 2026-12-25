@@ -7,9 +7,10 @@ import { DEFAULT_LIVE_FEED } from '../../config/storeCatalog';
 interface RecentOrderRow {
   id: string;
   customerName: string;
+  gameName: string;
   durationLabel: string;
   amount: number;
-  status: 'Completed' | 'Processing';
+  status: 'Completed' | 'Payment Verification' | 'Processing';
   avatarBg: string;
 }
 
@@ -38,35 +39,44 @@ export const RecentOrdersLeaderboard: React.FC = () => {
       .map((o, idx) => ({
         id: o.id || `ord-${idx}`,
         customerName: (o.customerName || 'Verified Buyer').trim(),
+        gameName: (o.gameName || '').replace(/\s+/g, ' ').trim(),
         durationLabel: (o.duration || o.packageName || 'PANEL KEY').toUpperCase(),
         amount: Number(o.totalPrice || 0),
         status: 'Completed' as const,
         avatarBg: AVATAR_COLORS[idx % AVATAR_COLORS.length],
       }));
 
-    if (completedOrders.length >= 3) {
-      return completedOrders.slice(0, 7);
+    if (completedOrders.length >= 6) {
+      return completedOrders.slice(0, 8);
     }
 
     const sourceFeed = liveFeed && liveFeed.length > 0 ? liveFeed : DEFAULT_LIVE_FEED;
-    const mappedFeed = sourceFeed.slice(0, 7).map((item, idx) => {
+    const mappedFeed = sourceFeed.slice(0, 8).map((item, idx) => {
       const done =
         item.status === 'Completed' ||
         item.status === 'Approved' ||
         item.status === 'Delivered';
+      const pendingVerify =
+        item.status === 'Payment Verification' ||
+        item.status === 'Pending';
       return {
         id: item.id || `feed-${idx}`,
         customerName: (item.maskedCustomer || 'Verified Buyer').trim(),
+        gameName: (item.gameName || '').replace(/\s+/g, ' ').trim(),
         durationLabel: (item.duration || item.packageName || 'PANEL KEY').toUpperCase(),
         amount: Number(item.amount || 0),
-        status: done ? ('Completed' as const) : ('Processing' as const),
+        status: done
+          ? ('Completed' as const)
+          : pendingVerify
+          ? ('Payment Verification' as const)
+          : ('Processing' as const),
         avatarBg: AVATAR_COLORS[idx % AVATAR_COLORS.length],
       };
     });
 
     const combined: RecentOrderRow[] = [...completedOrders];
     mappedFeed.forEach((f) => {
-      if (combined.length < 6 && !combined.some((c) => c.id === f.id)) {
+      if (combined.length < 8 && !combined.some((c) => c.id === f.id)) {
         combined.push(f);
       }
     });
@@ -80,7 +90,7 @@ export const RecentOrdersLeaderboard: React.FC = () => {
       <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="bg-white border border-rose-200/90 rounded-3xl shadow-[0_18px_48px_-14px_rgba(220,38,38,0.18),0_4px_12px_rgba(15,23,42,0.04)] overflow-hidden">
           <div className="h-[3px] w-full glow-top-bar" />
-          {/* Header Row matching reference screenshot */}
+          {/* Header Row */}
           <div className="px-5 sm:px-7 py-5 border-b border-slate-100 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0 glow-ring-emerald" />
@@ -97,7 +107,7 @@ export const RecentOrdersLeaderboard: React.FC = () => {
 
           {/* Column Titles */}
           <div className="px-5 sm:px-7 py-3 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-            <span>{language === 'bn' ? 'কাস্টমার' : 'CUSTOMER'}</span>
+            <span>{language === 'bn' ? 'কাস্টমার ও প্যানেল' : 'CUSTOMER & PANEL'}</span>
             <span>{language === 'bn' ? 'স্ট্যাটাস' : 'STATUS'}</span>
           </div>
 
@@ -106,6 +116,11 @@ export const RecentOrdersLeaderboard: React.FC = () => {
             {rows.map((row) => {
               const initial = (row.customerName.charAt(0) || 'C').toUpperCase();
               const isCompleted = row.status === 'Completed';
+              const statusLabel = isCompleted
+                ? language === 'bn' ? 'সম্পন্ন' : 'Completed'
+                : row.status === 'Payment Verification'
+                ? language === 'bn' ? 'পেমেন্ট যাচাই' : 'Pending Verify'
+                : language === 'bn' ? 'প্রসেসিং' : 'Processing';
 
               return (
                 <div
@@ -124,6 +139,9 @@ export const RecentOrdersLeaderboard: React.FC = () => {
                         {row.customerName}
                       </p>
                       <p className="text-xs text-slate-500 font-medium tabular-nums truncate mt-0.5">
+                        {row.gameName ? (
+                          <span className="text-red-600 font-semibold">{row.gameName} · </span>
+                        ) : null}
                         {row.durationLabel} - <span className="text-slate-700 font-semibold">৳{formatAmount(row.amount)}</span>
                       </p>
                     </div>
@@ -141,7 +159,7 @@ export const RecentOrdersLeaderboard: React.FC = () => {
                     ) : (
                       <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                     )}
-                    <span>{isCompleted ? 'Completed' : 'Processing'}</span>
+                    <span>{statusLabel}</span>
                   </span>
                 </div>
               );

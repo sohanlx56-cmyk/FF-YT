@@ -65,9 +65,9 @@ export const CustomerAiSpecialistChat: React.FC<CustomerAiSpecialistChatProps> =
   const initialGreeting = useMemo(() => {
     const firstName = user?.displayName || user?.name;
     if (language === 'bn') {
-      return `হ্যালো${firstName ? ` ${firstName}` : ''}! আমি **2XESHOP AI Support & Panel Specialist**।\n\n• **Key / HWID বা অর্ডার সমস্যা** সমাধান\n• **bKash, Nagad বা UPI / Paytm (INR)** পেমেন্ট গাইড\n• **যেকোনো প্যানেল সেটআপ ও কম্পারিজন** নিয়ে আমাকে যেকোনো প্রশ্ন করতে পারেন!`;
+      return `হ্যালো${firstName ? ` ${firstName}` : ''}! আমি **FF YT SHOP AI Support & Panel Specialist**।\n\n• **Key / HWID বা অর্ডার সমস্যা** সমাধান\n• **bKash, Nagad বা UPI / Paytm (INR)** পেমেন্ট গাইড\n• **যেকোনো প্যানেল সেটআপ ও কম্পারিজন** নিয়ে আমাকে যেকোনো প্রশ্ন করতে পারেন!`;
     }
-    return `Hey${firstName ? ` ${firstName}` : ''}! I'm the **2XESHOP AI Support & Panel Specialist**.\n\nAsk me anything about:\n• **Buying, Key Delivery & HWID** fixes\n• **bKash, Nagad & UPI / Paytm (INR)** payment verification\n• **Panel setup guides, comparisons & optimization tips**`;
+    return `Hey${firstName ? ` ${firstName}` : ''}! I'm the **FF YT SHOP AI Support & Panel Specialist**.\n\nAsk me anything about:\n• **Buying, Key Delivery & HWID** fixes\n• **bKash, Nagad & UPI / Paytm (INR)** payment verification\n• **Panel setup guides, comparisons & optimization tips**`;
   }, [language, user?.displayName, user?.name]);
 
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
@@ -252,7 +252,7 @@ export const CustomerAiSpecialistChat: React.FC<CustomerAiSpecialistChatProps> =
       prompt:
         language === 'bn'
           ? 'এই স্টোরের কোন প্যানেলটি আমার ডিভাইস ও বাজেটের জন্য সেরা হবে? প্রোস/কনস সহ তুলনা করে বলুন।'
-          : 'Compare the best panel options currently in stock on 2XESHOP with pros, cons, and setup tips for my budget.',
+          : 'Compare the best panel options currently in stock on FF YT SHOP with pros, cons, and setup tips for my budget.',
     },
   ];
 
@@ -333,7 +333,7 @@ export const CustomerAiSpecialistChat: React.FC<CustomerAiSpecialistChatProps> =
             >
               <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 mb-0.5 flex items-center gap-1">
                 {!isUser && <Sparkles className="w-2.5 h-2.5 text-blue-600" />}
-                <span>{isUser ? (user?.name || 'You') : '2XESHOP AI Specialist'}</span>
+                <span>{isUser ? (user?.name || 'You') : 'FF YT SHOP AI Specialist'}</span>
               </span>
 
               <div
