@@ -297,23 +297,68 @@ async function verifyFirebaseIdToken(idToken, expectedProjectId = DEFAULT_PROJEC
     isAdmin: Boolean(email && email.toLowerCase() === ADMIN_EMAIL)
   };
 }
-function parseServiceAccount() {
-  const raw = (process.env.FIREBASE_SERVICE_ACCOUNT_JSON || "").trim();
-  if (!raw) return null;
-  try {
-    const decoded = raw.startsWith("{") ? raw : Buffer.from(raw, "base64").toString("utf8");
-    const parsed = JSON.parse(decoded);
-    if (!parsed.project_id || !parsed.client_email || !parsed.private_key) {
+function parseFirebaseServiceAccountJson(rawInput) {
+  if (!rawInput || typeof rawInput !== "string") return null;
+  let cleaned = rawInput.replace(/^\uFEFF/, "").trim();
+  if (!cleaned) return null;
+  if (cleaned.startsWith('"') && cleaned.endsWith('"') || cleaned.startsWith("'") && cleaned.endsWith("'")) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+  const normalizeCreds = (obj) => {
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
+    const rec = obj;
+    const projectId = typeof rec.project_id === "string" ? rec.project_id.trim() : "";
+    const clientEmail = typeof rec.client_email === "string" ? rec.client_email.trim() : "";
+    let privateKey = typeof rec.private_key === "string" ? rec.private_key : "";
+    if (!projectId || !clientEmail || !privateKey) return null;
+    privateKey = privateKey.replace(/\\\\n/g, "\n").replace(/\\n/g, "\n").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
+    if (!privateKey.includes("BEGIN") || !privateKey.includes("PRIVATE KEY")) {
       return null;
     }
     return {
-      project_id: parsed.project_id,
-      client_email: parsed.client_email,
-      private_key: parsed.private_key.replace(/\\n/g, "\n")
+      project_id: projectId,
+      client_email: clientEmail,
+      private_key: privateKey
     };
-  } catch {
-    return null;
+  };
+  const tryParseJson = (text) => {
+    if (!text) return null;
+    try {
+      const first = JSON.parse(text);
+      if (typeof first === "string") {
+        return normalizeCreds(JSON.parse(first));
+      }
+      return normalizeCreds(first);
+    } catch {
+      return null;
+    }
+  };
+  const direct = tryParseJson(cleaned);
+  if (direct) return direct;
+  if (cleaned.includes('\\"')) {
+    const unescaped = cleaned.replace(/\\"/g, '"');
+    const fromUnescaped = tryParseJson(unescaped);
+    if (fromUnescaped) return fromUnescaped;
   }
+  if (cleaned.includes("\n") || cleaned.includes("\r")) {
+    const escapedNewlines = cleaned.replace(/\r\n/g, "\\n").replace(/\r/g, "\\n").replace(/\n/g, "\\n");
+    const fromEscapedNl = tryParseJson(escapedNewlines);
+    if (fromEscapedNl) return fromEscapedNl;
+  }
+  if (!cleaned.startsWith("{")) {
+    try {
+      const b64Decoded = Buffer.from(cleaned, "base64").toString("utf8").replace(/^\uFEFF/, "").trim();
+      if (b64Decoded.startsWith("{")) {
+        const fromB64 = tryParseJson(b64Decoded);
+        if (fromB64) return fromB64;
+      }
+    } catch {
+    }
+  }
+  return null;
+}
+function parseServiceAccount() {
+  return parseFirebaseServiceAccountJson(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
 }
 function hasServiceAccountConfigured() {
   return parseServiceAccount() !== null;
@@ -857,7 +902,6 @@ async function patchFirestoreDocAdmin(docPath, fields) {
 }
 
 // src/server/geminiService.ts
-import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 var VALID_GEMINI_MODELS = /* @__PURE__ */ new Set([
   "gemini-4-hydrogen",
   "gemini-3.5-flash-lite",
@@ -869,12 +913,13 @@ function isGeminiKeyConfigured() {
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   return Boolean(apiKey && apiKey !== "MY_GEMINI_API_KEY" && !apiKey.startsWith("YOUR_"));
 }
-function getGeminiClient() {
+async function getGeminiClient() {
   if (!isGeminiKeyConfigured()) {
     return null;
   }
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
-  return new GoogleGenAI({
+  const sdk = await import("@google/genai");
+  const ai = new sdk.GoogleGenAI({
     apiKey,
     httpOptions: {
       headers: {
@@ -882,6 +927,7 @@ function getGeminiClient() {
       }
     }
   });
+  return { ai, ThinkingLevel: sdk.ThinkingLevel };
 }
 function resolveModelName() {
   const envModel = (process.env.GEMINI_MODEL || "").trim();
@@ -989,7 +1035,7 @@ function classifyGeminiError(err) {
     return {
       httpStatus: 502,
       errorCode: "GEMINI_KEY_INVALID",
-      message: "Gemini API key could not be verified (403/400). Please check GEMINI_API_KEY in Settings > Secrets."
+      message: "Gemini API key could not be verified (403/400). Please check GEMINI_API_KEY in Vercel Environment Variables."
     };
   }
   if (status === 429 || rawMsg.includes("RESOURCE_EXHAUSTED") || rawMsg.includes('"code":429') || rawMsg.toLowerCase().includes("quota")) {
@@ -1013,12 +1059,12 @@ function classifyGeminiError(err) {
   };
 }
 async function runGenerateWithRetry(params) {
-  const { ai, model, contents, systemInstruction, useWebResearch } = params;
+  const { ai, ThinkingLevel, model, contents, systemInstruction, useWebResearch } = params;
   const invoke = async (withSearch) => {
     const config2 = {
       systemInstruction,
       thinkingConfig: {
-        thinkingLevel: withSearch ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW
+        thinkingLevel: withSearch ? ThinkingLevel?.MEDIUM ?? "MEDIUM" : ThinkingLevel?.LOW ?? "LOW"
       }
     };
     if (withSearch) {
@@ -1125,14 +1171,14 @@ async function generateCustomerSupportReply(params) {
       error: "Please enter a question or issue description."
     };
   }
-  const ai = getGeminiClient();
-  if (!ai) {
+  const client = await getGeminiClient();
+  if (!client) {
     return {
       ok: false,
       httpStatus: 503,
       source: "error",
       errorCode: "GEMINI_KEY_MISSING",
-      error: "AI Support Specialist is waiting for GEMINI_API_KEY in Settings > Secrets. You can still message Admin directly in Live Admin Chat."
+      error: "AI Support Specialist is waiting for GEMINI_API_KEY in Vercel Environment Variables. You can still message Admin directly in Live Admin Chat."
     };
   }
   const model = resolveModelName();
@@ -1148,7 +1194,8 @@ async function generateCustomerSupportReply(params) {
   const contents = buildConversationContents(params.history || [], cleanPrompt);
   try {
     const result = await runGenerateWithRetry({
-      ai,
+      ai: client.ai,
+      ThinkingLevel: client.ThinkingLevel,
       model,
       contents,
       systemInstruction,
@@ -1195,14 +1242,14 @@ async function generateAdminAssistantReply(params) {
       error: "Prompt is required."
     };
   }
-  const ai = getGeminiClient();
-  if (!ai) {
+  const client = await getGeminiClient();
+  if (!client) {
     return {
       ok: false,
       httpStatus: 503,
       source: "error",
       errorCode: "GEMINI_KEY_MISSING",
-      error: "GEMINI_API_KEY is not configured yet. Add your Gemini API key in Settings > Secrets to activate live AI insights."
+      error: "GEMINI_API_KEY is not configured yet. Add your Gemini API key in Vercel Environment Variables to activate live AI insights."
     };
   }
   const model = resolveModelName();
@@ -1218,7 +1265,8 @@ async function generateAdminAssistantReply(params) {
   const contents = buildConversationContents(params.history || [], cleanPrompt);
   try {
     const result = await runGenerateWithRetry({
-      ai,
+      ai: client.ai,
+      ThinkingLevel: client.ThinkingLevel,
       model,
       contents,
       systemInstruction,
@@ -3853,6 +3901,17 @@ function createApiApp() {
   });
   app.use("/api", (_req, res) => {
     res.status(404).json({ ok: false, error: "API endpoint not found." });
+  });
+  app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    if (req.path.startsWith("/api")) {
+      const status = typeof err?.status === "number" && err.status >= 400 && err.status < 600 ? err.status : 500;
+      return res.status(status).json({
+        ok: false,
+        error: status === 400 ? "Invalid JSON request body." : err?.message || "Unexpected server error."
+      });
+    }
+    return next(err);
   });
   return app;
 }

@@ -179,23 +179,96 @@ interface ServiceAccountCreds {
   private_key: string;
 }
 
-function parseServiceAccount(): ServiceAccountCreds | null {
-  const raw = (process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim();
-  if (!raw) return null;
-  try {
-    const decoded = raw.startsWith('{') ? raw : Buffer.from(raw, 'base64').toString('utf8');
-    const parsed = JSON.parse(decoded) as Partial<ServiceAccountCreds>;
-    if (!parsed.project_id || !parsed.client_email || !parsed.private_key) {
+export function parseFirebaseServiceAccountJson(rawInput: string | undefined): ServiceAccountCreds | null {
+  if (!rawInput || typeof rawInput !== 'string') return null;
+
+  let cleaned = rawInput.replace(/^\uFEFF/, '').trim();
+  if (!cleaned) return null;
+
+  // Strip matching outer quotes often added when pasting from mobile or dotenv exports
+  if (
+    (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+    (cleaned.startsWith("'") && cleaned.endsWith("'"))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+
+  const normalizeCreds = (obj: unknown): ServiceAccountCreds | null => {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+    const rec = obj as Partial<ServiceAccountCreds>;
+    const projectId = typeof rec.project_id === 'string' ? rec.project_id.trim() : '';
+    const clientEmail = typeof rec.client_email === 'string' ? rec.client_email.trim() : '';
+    let privateKey = typeof rec.private_key === 'string' ? rec.private_key : '';
+    if (!projectId || !clientEmail || !privateKey) return null;
+
+    // Normalize double-escaped \\n, escaped \n, and CRLF line endings into real PEM newlines
+    privateKey = privateKey
+      .replace(/\\\\n/g, '\n')
+      .replace(/\\n/g, '\n')
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, '\n')
+      .trim();
+
+    if (!privateKey.includes('BEGIN') || !privateKey.includes('PRIVATE KEY')) {
       return null;
     }
+
     return {
-      project_id: parsed.project_id,
-      client_email: parsed.client_email,
-      private_key: parsed.private_key.replace(/\\n/g, '\n')
+      project_id: projectId,
+      client_email: clientEmail,
+      private_key: privateKey
     };
-  } catch {
-    return null;
+  };
+
+  const tryParseJson = (text: string): ServiceAccountCreds | null => {
+    if (!text) return null;
+    try {
+      const first = JSON.parse(text);
+      if (typeof first === 'string') {
+        return normalizeCreds(JSON.parse(first));
+      }
+      return normalizeCreds(first);
+    } catch {
+      return null;
+    }
+  };
+
+  // 1. Direct JSON parse (handles standard single-line and multi-line valid JSON)
+  const direct = tryParseJson(cleaned);
+  if (direct) return direct;
+
+  // 2. Unescape escaped quotes (e.g. {\"type\":\"service_account\",...})
+  if (cleaned.includes('\\"')) {
+    const unescaped = cleaned.replace(/\\"/g, '"');
+    const fromUnescaped = tryParseJson(unescaped);
+    if (fromUnescaped) return fromUnescaped;
   }
+
+  // 3. Escape raw control newlines pasted inside JSON strings (common on mobile)
+  if (cleaned.includes('\n') || cleaned.includes('\r')) {
+    const escapedNewlines = cleaned.replace(/\r\n/g, '\\n').replace(/\r/g, '\\n').replace(/\n/g, '\\n');
+    const fromEscapedNl = tryParseJson(escapedNewlines);
+    if (fromEscapedNl) return fromEscapedNl;
+  }
+
+  // 4. Base64-encoded service account JSON
+  if (!cleaned.startsWith('{')) {
+    try {
+      const b64Decoded = Buffer.from(cleaned, 'base64').toString('utf8').replace(/^\uFEFF/, '').trim();
+      if (b64Decoded.startsWith('{')) {
+        const fromB64 = tryParseJson(b64Decoded);
+        if (fromB64) return fromB64;
+      }
+    } catch {
+      // ignore invalid base64
+    }
+  }
+
+  return null;
+}
+
+function parseServiceAccount(): ServiceAccountCreds | null {
+  return parseFirebaseServiceAccountJson(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
 }
 
 export function hasServiceAccountConfigured(): boolean {

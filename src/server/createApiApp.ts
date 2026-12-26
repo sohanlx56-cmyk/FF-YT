@@ -903,5 +903,18 @@ export function createApiApp(): express.Express {
     res.status(404).json({ ok: false, error: 'API endpoint not found.' });
   });
 
+  // Always return JSON for body-parse or unexpected errors on /api/*
+  app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) return next(err);
+    if (req.path.startsWith('/api')) {
+      const status = typeof err?.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
+      return res.status(status).json({
+        ok: false,
+        error: status === 400 ? 'Invalid JSON request body.' : (err?.message || 'Unexpected server error.'),
+      });
+    }
+    return next(err);
+  });
+
   return app;
 }

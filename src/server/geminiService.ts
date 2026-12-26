@@ -1,4 +1,4 @@
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import type { GoogleGenAI } from '@google/genai';
 
 const VALID_GEMINI_MODELS = new Set([
   'gemini-4-hydrogen',
@@ -93,12 +93,13 @@ export function isGeminiKeyConfigured(): boolean {
   return Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY' && !apiKey.startsWith('YOUR_'));
 }
 
-function getGeminiClient(): GoogleGenAI | null {
+async function getGeminiClient(): Promise<{ ai: GoogleGenAI; ThinkingLevel: any } | null> {
   if (!isGeminiKeyConfigured()) {
     return null;
   }
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
-  return new GoogleGenAI({
+  const sdk = await import('@google/genai');
+  const ai = new sdk.GoogleGenAI({
     apiKey,
     httpOptions: {
       headers: {
@@ -106,6 +107,7 @@ function getGeminiClient(): GoogleGenAI | null {
       },
     },
   });
+  return { ai, ThinkingLevel: sdk.ThinkingLevel };
 }
 
 function resolveModelName(): string {
@@ -240,7 +242,7 @@ function classifyGeminiError(err: any): { httpStatus: number; errorCode: string;
       httpStatus: 502,
       errorCode: 'GEMINI_KEY_INVALID',
       message:
-        'Gemini API key could not be verified (403/400). Please check GEMINI_API_KEY in Settings > Secrets.',
+        'Gemini API key could not be verified (403/400). Please check GEMINI_API_KEY in Vercel Environment Variables.',
     };
   }
 
@@ -274,18 +276,21 @@ function classifyGeminiError(err: any): { httpStatus: number; errorCode: string;
 
 async function runGenerateWithRetry(params: {
   ai: GoogleGenAI;
+  ThinkingLevel?: any;
   model: string;
   contents: any;
   systemInstruction: string;
   useWebResearch?: boolean;
 }): Promise<{ text: string; sources: GroundedSource[]; usedWebResearch: boolean }> {
-  const { ai, model, contents, systemInstruction, useWebResearch } = params;
+  const { ai, ThinkingLevel, model, contents, systemInstruction, useWebResearch } = params;
 
   const invoke = async (withSearch: boolean) => {
     const config: Record<string, any> = {
       systemInstruction,
       thinkingConfig: {
-        thinkingLevel: withSearch ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW,
+        thinkingLevel: withSearch
+          ? (ThinkingLevel?.MEDIUM ?? 'MEDIUM')
+          : (ThinkingLevel?.LOW ?? 'LOW'),
       },
     };
     if (withSearch) {
@@ -434,15 +439,15 @@ export async function generateCustomerSupportReply(params: {
     };
   }
 
-  const ai = getGeminiClient();
-  if (!ai) {
+  const client = await getGeminiClient();
+  if (!client) {
     return {
       ok: false,
       httpStatus: 503,
       source: 'error',
       errorCode: 'GEMINI_KEY_MISSING',
       error:
-        'AI Support Specialist is waiting for GEMINI_API_KEY in Settings > Secrets. You can still message Admin directly in Live Admin Chat.',
+        'AI Support Specialist is waiting for GEMINI_API_KEY in Vercel Environment Variables. You can still message Admin directly in Live Admin Chat.',
     };
   }
 
@@ -461,7 +466,8 @@ export async function generateCustomerSupportReply(params: {
 
   try {
     const result = await runGenerateWithRetry({
-      ai,
+      ai: client.ai,
+      ThinkingLevel: client.ThinkingLevel,
       model,
       contents,
       systemInstruction,
@@ -520,15 +526,15 @@ export async function generateAdminAssistantReply(params: {
     };
   }
 
-  const ai = getGeminiClient();
-  if (!ai) {
+  const client = await getGeminiClient();
+  if (!client) {
     return {
       ok: false,
       httpStatus: 503,
       source: 'error',
       errorCode: 'GEMINI_KEY_MISSING',
       error:
-        'GEMINI_API_KEY is not configured yet. Add your Gemini API key in Settings > Secrets to activate live AI insights.',
+        'GEMINI_API_KEY is not configured yet. Add your Gemini API key in Vercel Environment Variables to activate live AI insights.',
     };
   }
 
@@ -548,7 +554,8 @@ export async function generateAdminAssistantReply(params: {
 
   try {
     const result = await runGenerateWithRetry({
-      ai,
+      ai: client.ai,
+      ThinkingLevel: client.ThinkingLevel,
       model,
       contents,
       systemInstruction,
